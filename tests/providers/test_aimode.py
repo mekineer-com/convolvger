@@ -129,6 +129,41 @@ def test_rendered_share_exports_in_document_order(
     assert result.stdout.count("## Assistant") == 2
 
 
+def test_shared_thread_keeps_repeated_questions_but_not_search_ui() -> None:
+    turn = """
+        <div class="CKgc1d">
+          <div class="ilZyRc R7mRQb">
+            <h2 class="iMqumd">Dijiste: When?</h2>
+            <span class="VndcI veK2kb"><span>When?</span></span>
+            <div class="kwdzO">8:00 a.m.</div>
+          </div>
+          <h3 class="iMqumd">Respuesta del Modo IA para When?</h3>
+          <div class="mZJni" data-xid="VpUvz">
+            <div><mark><span class="iMqumd lrmywc">[Inicio]</span>{time}<span
+              class="iMqumd lrmywc">[Fin]</span></mark>.</div>
+            <div class="AHmQrc"><div>Watch the sky.</div></div>
+            <div style="display: none;">Feedback <a href="https://example.org">Terms</a></div>
+          </div>
+        </div>"""
+    html = f"""
+        <div class="tonYlb"><div class="ilZyRc hzIy R7mRQb">
+          <div aria-hidden="true">Placeholder</div>
+        </div></div>
+        <div class="tonYlb Uphzyf">
+          {turn.format(time="At dawn")}
+          {turn.format(time="At dusk")}
+        </div>"""
+    provider = build_registry().detect(URL)
+    messages = provider.parse(RawSource(url=URL, content=html)).conversation.messages
+    assert [message.content for message in messages] == [
+        [TextBlock(text="When?")],
+        [TextBlock(text="At dawn.\n\nWatch the sky.")],
+        [TextBlock(text="When?")],
+        [TextBlock(text="At dusk.\n\nWatch the sky.")],
+    ]
+    assert not any(message.citations for message in messages)
+
+
 def test_heading_prompt_and_preformatted_answer() -> None:
     html = """
         <h3 class="MheKwc">AI Mode response for "Example?"</h3>

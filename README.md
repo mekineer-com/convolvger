@@ -306,8 +306,9 @@ convolvger export https://share.google/aimode/ID --from-file rendered.html -o -
 The second command runs offline. Supply the rendered HTML after the answers
 appear (`document.documentElement.outerHTML`), not View Source. Both paths
 extract recognized prompts, answer text, code and inline web links, not the
-full page. Only turns present in the DOM can be read. The selectors have
-been tested on synthetic turns, not yet on a successful live share.
+full page. Only turns present in the DOM can be read. Markdown and JSON
+exports were checked against the visible text of a five-turn public share
+saved in Edge with a Spanish interface and English conversation.
 
 **Reasoning, in general.** Reasoning is shown only in the shape measured in
 real shares; reasoning in any other shape is kept in the JSON and reported as a

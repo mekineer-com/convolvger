@@ -85,9 +85,11 @@ class _Turns(HTMLParser):
         if (
             tag in IGNORE
             or "hidden" in a
+            or re.search(r"(?:^|;)\s*display\s*:\s*none\b", a.get("style") or "", re.I)
             or a.get("aria-hidden") == "true"
             or a.get("role") == "button"
             or a.get("data-xid") == "aim-aside-initial-corroboration-container"
+            or (tag in {"h2", "span"} and "iMqumd" in classes)
             or classes & {"N6Axvb", "L6HOGc", "kwdzO"}
         ):
             self.skip = len(self.stack)
@@ -101,9 +103,10 @@ class _Turns(HTMLParser):
             self.role = MessageRole.USER
             self.root = len(self.stack)
         elif self.root is None:
-            if (
-                classes & {"VndcI", "tonYlb", "Ax52xb"}
-                or {"ilZyRc", "R7mRQb"} <= classes
+            # tonYlb wraps the whole shared thread. Its first prompt-shaped
+            # child can be an empty placeholder rather than an actual turn.
+            if classes & {"VndcI", "Ax52xb"} or (
+                {"ilZyRc", "R7mRQb"} <= classes and "hzIy" not in classes
             ):
                 self.role = MessageRole.USER
             elif a.get("data-xid") == "VpUvz" or "mZJni" in classes:
