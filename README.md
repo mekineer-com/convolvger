@@ -3,11 +3,11 @@
 Local-first archival for public AI conversations.
 
 Give Convolvger the share link of a conversation from ChatGPT, Claude, Gemini,
-Grok, DeepSeek, Kimi, Qwen or Perplexity. It reads the conversation the link
-publishes, checks what it could and could not extract, and writes it out as a
-Markdown document to read and a JSON archive that keeps everything the
-provider served. It runs on your machine, needs no account, and sends nothing
-anywhere but the provider you asked it to read.
+Grok, DeepSeek, Kimi, Qwen, Perplexity or Google AI Mode. It reads the
+conversation the link publishes, checks what it could and could not extract,
+and writes it out as a Markdown document to read or a JSON archive. It runs
+on your machine and needs no account. Google AI Mode uses a separate
+Chromium process that loads the page's resources.
 
 ## Contents
 
@@ -34,6 +34,7 @@ anywhere but the provider you asked it to read.
 | Kimi | fetched | `https://www.kimi.ai/share/ID` (also `www.kimi.com`, `kimi.moonshot.cn`) |
 | Qwen | fetched | `https://chat.qwen.ai/s/ID` (also `chat.qwenlm.ai`) |
 | Perplexity | captured in your browser | `https://www.perplexity.ai/search/ID` |
+| Google AI Mode (experimental) | rendered by Chromium or saved HTML | `https://share.google/aimode/ID` |
 
 *Fetched* means Convolvger asks for the conversation itself, as the share page
 does, with no cookie or account. *Captured* means the provider refuses programs
@@ -235,7 +236,8 @@ in full in the JSON.
   a block carries a title and a link, the document shows them; nothing is
   fetched to do so.
 
-**The JSON archive** is the record. It omits nothing the provider served:
+**The JSON archive** is the record. Except for the AI Mode DOM import
+described below, it omits nothing the provider served:
 every message, including hidden ones and inactive branches, every search
 result, cited or not, and everything a provider sent that the model has no
 field for, kept under `provider_metadata`. Text that was changed for reading,
@@ -290,6 +292,23 @@ marks as cited. A thread longer than twenty turns arrives in pages and only
 the first page is captured; when more exist, the archive says so. An image
 inside an answer is kept in the JSON and reported as unmodelled.
 
+**Google AI Mode (experimental).** Use the original short link, not the
+redirected Search URL. With `chromium` or `chromium-browser` on PATH,
+`inspect` and `export` render it once in a disposable headless profile.
+Chromium follows redirects and loads page resources. A challenge, empty
+page or unrecognized conversation stops the export.
+
+```
+convolvger export https://share.google/aimode/ID -o -
+convolvger export https://share.google/aimode/ID --from-file rendered.html -o -
+```
+
+The second command runs offline. Supply the rendered HTML after the answers
+appear (`document.documentElement.outerHTML`), not View Source. Both paths
+extract recognized prompts, answer text, code and inline web links, not the
+full page. Only turns present in the DOM can be read. The selectors have
+been tested on synthetic turns, not yet on a successful live share.
+
 **Reasoning, in general.** Reasoning is shown only in the shape measured in
 real shares; reasoning in any other shape is kept in the JSON and reported as a
 warning. DeepSeek's reasoning has not been seen in a share yet and would be
@@ -333,8 +352,7 @@ snapshot, it is not in the archive.
 
 ## Status
 
-Convolvger is in active development; every command above works today, and each
-provider is checked against a real share. It is built to:
+Convolvger is in active development. It is built to:
 
 - archive public AI conversations locally, with no account and no telemetry;
 - support many providers through isolated adapters;

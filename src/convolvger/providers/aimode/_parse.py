@@ -1,0 +1,209 @@
+"""Read only AI Mode turn contents from a serialized browser DOM."""
+
+import re
+from html.parser import HTMLParser
+
+from convolvger.core.citations import Sources
+from convolvger.core.models import (
+    CodeBlock,
+    ContentBlock,
+    Conversation,
+    Message,
+    MessageRole,
+    TextBlock,
+)
+from convolvger.core.results import ParseError, ParseResult
+from convolvger.core.source import RawSource
+
+VOID = {
+    "area",
+    "base",
+    "br",
+    "col",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "param",
+    "source",
+    "track",
+    "wbr",
+}
+IGNORE = {
+    "aside",
+    "button",
+    "footer",
+    "form",
+    "iframe",
+    "nav",
+    "noscript",
+    "script",
+    "style",
+    "svg",
+    "template",
+    "textarea",
+}
+BLOCK = {"div", "p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr"}
+CHALLENGE = "Google returned a bot challenge (CAPTCHA), not a conversation."
+INCOMPLETE = (
+    "Google AI Mode conversation is incomplete: expected a prompt "
+    "and a rendered answer for each turn."
+)
+
+
+class _Turns(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.messages: list[Message] = []
+        self.stack: list[str] = []
+        self.skip: int | None = None
+        self.root: int | None = None
+        self.role = MessageRole.USER
+        self.heading = False
+        self.blocks: list[ContentBlock] = []
+        self.parts: list[str] = []
+        self.sources = Sources(lambda url: (url, None))
+        self.link: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag not in VOID:
+            self.stack.append(tag)
+        if self.skip is not None:
+            return
+        if tag in VOID:
+            if tag == "br" and self.root is not None:
+                self.parts.append("\n")
+            return
+        a = dict(attrs)
+        if a.get("id") in {"captcha-form", "recaptcha"} or (
+            tag == "iframe" and "/recaptcha/" in (a.get("src") or "")
+        ):
+            raise ParseError(CHALLENGE)
+        classes = set((a.get("class") or "").split())
+        if (
+            tag in IGNORE
+            or "hidden" in a
+            or a.get("aria-hidden") == "true"
+            or a.get("role") == "button"
+            or a.get("data-xid") == "aim-aside-initial-corroboration-container"
+            or classes & {"N6Axvb", "L6HOGc", "kwdzO"}
+        ):
+            self.skip = len(self.stack)
+            return
+        # Some turns only name the prompt in the accessible answer heading.
+        if tag == "h3" and classes & {"MheKwc", "iMqumd"}:
+            if self.root is not None or len(self.messages) % 2:
+                self.skip = len(self.stack)
+                return
+            self.heading = True
+            self.role = MessageRole.USER
+            self.root = len(self.stack)
+        elif self.root is None:
+            if (
+                classes & {"VndcI", "tonYlb", "Ax52xb"}
+                or {"ilZyRc", "R7mRQb"} <= classes
+            ):
+                self.role = MessageRole.USER
+            elif a.get("data-xid") == "VpUvz" or "mZJni" in classes:
+                self.role = MessageRole.ASSISTANT
+            else:
+                return
+            self.root = len(self.stack)
+        elif tag == "pre" and self.role == MessageRole.ASSISTANT:
+            self._flush()
+        elif tag in BLOCK:
+            self.parts.append("\n")
+        elif tag in {"th", "td"}:
+            self.parts.append(" ")
+        elif tag == "a" and self.role == MessageRole.ASSISTANT:
+            href = a.get("href") or ""
+            if href.startswith(("https://", "http://")):
+                self.link = href
+
+    def handle_data(self, data: str) -> None:
+        if self.skip is not None:
+            return
+        if self.root is not None:
+            self.parts.append(
+                data if "pre" in self.stack else re.sub(r"\s+", " ", data)
+            )
+        elif "our systems have detected unusual traffic" in data.lower():
+            raise ParseError(CHALLENGE)
+
+    def handle_endtag(self, tag: str) -> None:
+        if not self.stack or self.stack[-1] != tag:
+            return
+        depth = len(self.stack)
+        self.stack.pop()
+        if self.skip is not None:
+            if depth == self.skip:
+                self.skip = None
+        elif self.root == depth:
+            self._finish()
+        elif self.root is not None:
+            if tag == "pre" and self.role == MessageRole.ASSISTANT:
+                self._flush(code=True)
+            elif tag in BLOCK:
+                self.parts.append("\n")
+            elif tag == "a" and self.link:
+                self.parts.append(self.sources.marker(self.link))
+                self.link = None
+
+    def _flush(self, *, code: bool = False) -> None:
+        text = "".join(self.parts)
+        self.parts.clear()
+        if code:
+            if text.strip():
+                self.blocks.append(CodeBlock(text=text))
+            return
+        text = "\n".join(line.strip() for line in text.split("\n")).strip()
+        if self.heading:
+            match = re.fullmatch(
+                r'AI Mode response for ["\u201c](.+)["\u201d]', text, re.S
+            )
+            text = match[1] if match else ""
+        if text:
+            self.blocks.append(TextBlock(text=re.sub(r"\n{3,}", "\n\n", text)))
+
+    def _finish(self) -> None:
+        self._flush()
+        self.root = None
+        if self.heading:
+            self.heading = False
+            if not self.blocks:
+                return
+        expected = MessageRole.ASSISTANT if len(self.messages) % 2 else MessageRole.USER
+        if not self.blocks or self.role != expected:
+            raise ParseError(INCOMPLETE)
+        self.messages.append(
+            Message(
+                role=self.role, content=self.blocks, citations=self.sources.citations
+            )
+        )
+        self.blocks = []
+        self.sources = Sources(lambda url: (url, None))
+
+
+def parse(source: RawSource) -> ParseResult:
+    parser = _Turns()
+    parser.feed(source.content)
+    parser.close()
+    if parser.root is not None or len(parser.messages) % 2:
+        raise ParseError(INCOMPLETE)
+    if not parser.messages:
+        raise ParseError(
+            "No Google AI Mode answers found. Use --from-file with the rendered conversation HTML, "
+            "not a Search shell or share preview."
+        )
+    first = parser.messages[0].content[0]
+    assert isinstance(first, TextBlock)
+    return ParseResult(
+        conversation=Conversation(
+            provider="aimode",
+            source_url=source.url,
+            title=first.text,
+            messages=parser.messages,
+        )
+    )

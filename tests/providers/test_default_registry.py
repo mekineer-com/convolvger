@@ -28,6 +28,7 @@ def test_registry_contains_chatgpt() -> None:
         "kimi",
         "qwen",
         "perplexity",
+        "aimode",
     ]
 
 

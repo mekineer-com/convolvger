@@ -4,6 +4,7 @@ Registration is explicit and ordered: no import scanning, no entry-point
 discovery. Detection order follows registration order.
 """
 
+from convolvger.providers.aimode import AIModeProvider
 from convolvger.providers.chatgpt import ChatGPTProvider
 from convolvger.providers.claude import ClaudeProvider
 from convolvger.providers.deepseek import DeepSeekProvider
@@ -26,4 +27,5 @@ def build_registry() -> ProviderRegistry:
     registry.register(KimiProvider())
     registry.register(QwenProvider())
     registry.register(PerplexityProvider())
+    registry.register(AIModeProvider())
     return registry
