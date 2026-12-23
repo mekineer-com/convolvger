@@ -12,6 +12,7 @@ from convolvger.core.models import MessageRole, TextBlock, ToolResultBlock, Tool
 from convolvger.core.results import ParseError, ParseResult
 from convolvger.core.source import RawSource
 from convolvger.providers.claude._parse import parse
+from convolvger.renderers import render_markdown
 from convolvger.validation.aspects import Aspect
 from convolvger.validation.report import Report
 
@@ -129,6 +130,63 @@ def test_a_text_blocks_own_extras_are_kept_alongside_the_messages() -> None:
     metadata = _fixture().conversation.messages[0].provider_metadata
 
     assert metadata["text_block_extras"]["0"]["citations"] == []
+
+
+def test_answer_citations_follow_claims_and_number_each_url_once() -> None:
+    first = {"url": "https://example.test/a", "title": "Atlas"}
+    second = {"url": "https://example.test/b", "title": "Map"}
+    answer = {
+        "type": "text",
+        "text": "East. West.\nNext.",
+        "citations_grouping_mode": "paragraph_end",
+        "citations": [
+            {**second, "start_index": 6, "end_index": 11},
+            {**first, "start_index": 0, "end_index": 5, "sources": [first]},
+            {**first, "start_index": 0, "end_index": 11},
+        ],
+    }
+    again = {
+        "type": "text",
+        "text": "West.",
+        "citations": [{**second, "start_index": 0, "end_index": 5}],
+    }
+    envelope = _envelope()
+    blocks = envelope["chat_messages"][1]["content"]
+    blocks[1]["content"] = [again]
+    blocks[2:] = [answer, again]
+
+    conversation = _parse(envelope).conversation
+    message = conversation.messages[1]
+    tool = message.content[1]
+    assert isinstance(tool, ToolResultBlock)
+    assert tool.content == [TextBlock(text="West.")]
+    assert message.content[2:] == [
+        TextBlock(text="East.[1] West.[2][1]\nNext."),
+        TextBlock(text="West.[2]"),
+    ]
+    assert message.provider_metadata["text_block_extras"]["2"] == {
+        key: value for key, value in answer.items() if key != "type"
+    }
+    assert (
+        "**Sources**\n\n1. [Atlas](<https://example.test/a>)\n"
+        "2. [Map](<https://example.test/b>)" in render_markdown(conversation)
+    )
+
+
+def test_unusable_citations_stay_in_metadata_without_guessing() -> None:
+    envelope = _envelope()
+    citations = [
+        {"start_index": 0, "end_index": 4, "title": "No link"},
+        {"start_index": 0, "end_index": 99, "url": "https://example.test"},
+    ]
+    envelope["chat_messages"][1]["content"][2].update(text="Fog.", citations=citations)
+
+    result = _parse(envelope)
+    message = result.conversation.messages[1]
+    assert message.content[2] == TextBlock(text="Fog.")
+    assert message.citations == []
+    assert message.provider_metadata["text_block_extras"]["2"]["citations"] == citations
+    assert "unmodelled_content_type" in {item.code for item in result.findings}
 
 
 def test_declared_files_that_were_not_served_are_recorded() -> None:

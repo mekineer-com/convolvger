@@ -18,11 +18,12 @@ from datetime import datetime
 from typing import Any
 
 from convolvger.core import jsonload
+from convolvger.core.citations import Sources
 from convolvger.core.findings import Finding, collapse, finding
-from convolvger.core.models import Conversation, Message, MessageRole
+from convolvger.core.models import Conversation, Message, MessageRole, TextBlock
 from convolvger.core.results import ParseError, ParseResult
 from convolvger.core.source import RawSource
-from convolvger.providers.claude._content import to_blocks
+from convolvger.providers.claude._content import TEXT_EXTRAS_KEY, to_blocks
 
 PROVIDER = "claude"
 
@@ -61,6 +62,53 @@ def _role(sender: Any, findings: list[Finding], message_id: str | None) -> Messa
     return MessageRole.UNKNOWN
 
 
+def _cite_answer(message: Message, findings: list[Finding]) -> None:
+    """Claude's offsets address one text block, but numbers span the answer."""
+    extras = message.provider_metadata.get(TEXT_EXTRAS_KEY, {})
+    titles: dict[str, str] = {}
+    sources = Sources(lambda url: (url, titles.get(url)))
+    for index, block in enumerate(message.content):
+        if not isinstance(block, TextBlock):
+            continue
+        raw = extras.get(str(index), {})
+        citations = raw.get("citations")
+        if not isinstance(citations, list):
+            continue
+        by_end: dict[int, list[str]] = {}
+        for citation in citations:
+            match citation:
+                case {"start_index": start, "end_index": end, "url": str(url)} if (
+                    type(start) is int
+                    and type(end) is int
+                    and 0 <= start < end <= len(block.text)
+                    and url.startswith(("https://", "http://"))
+                ):
+                    by_end.setdefault(end, []).append(url)
+                    title = citation.get("title")
+                    if isinstance(title, str) and title:
+                        titles[url] = title
+                case _:
+                    findings.append(
+                        finding(
+                            "unmodelled_content_type",
+                            "Claude citation without a valid range or web address",
+                            message.id,
+                        )
+                    )
+
+        if by_end:
+            raw["text"] = block.text
+            parts = []
+            position = 0
+            for end, urls in sorted(by_end.items()):
+                parts.append(block.text[position:end])
+                parts.extend(sources.marker(url) for url in dict.fromkeys(urls))
+                position = end
+            parts.append(block.text[position:])
+            block.text = "".join(parts)
+    message.citations = sources.citations
+
+
 def _message(raw: dict[str, Any], findings: list[Finding]) -> Message:
     message_id = raw.get("uuid") if isinstance(raw.get("uuid"), str) else None
     metadata = _extras(raw, MESSAGE_MAPPED_KEYS)
@@ -88,7 +136,7 @@ def _message(raw: dict[str, Any], findings: list[Finding]) -> Message:
         )
 
     status = raw.get("stop_reason")
-    return Message(
+    message = Message(
         id=message_id,
         role=_role(raw.get("sender"), findings, message_id),
         timestamp=_timestamp(raw.get("created_at")),
@@ -96,6 +144,9 @@ def _message(raw: dict[str, Any], findings: list[Finding]) -> Message:
         status=status if isinstance(status, str) else None,
         provider_metadata=metadata,
     )
+    if message.role is MessageRole.ASSISTANT:
+        _cite_answer(message, findings)
+    return message
 
 
 def parse(source: RawSource) -> ParseResult:
