@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from convolvger.core.errors import ConvolvgerError, ProviderNotFoundError
 from convolvger.core.models import CodeBlock, TextBlock
 from convolvger.core.results import ParseError
 from convolvger.core.source import RawSource
+from convolvger.providers.aimode import provider as aimode
 from convolvger.providers.default import build_registry
 
 URL = "https://share.google/aimode/Example123"
@@ -39,13 +41,42 @@ def test_only_ai_mode_shares_are_claimed(url: str) -> None:
 
 
 @pytest.mark.parametrize("command", ["export", "inspect"])
-def test_url_alone_explains_how_to_import(command: str) -> None:
+def test_url_alone_explains_how_to_import(
+    command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(aimode, "RENDERER", tmp_path / "not-installed")
     result = CliRunner().invoke(app, [command, URL])
     assert result.exit_code == 1
     assert "browser" in result.stderr
     assert "rendered page" in result.stderr
     assert "--from-file rendered.html" in result.stderr
     assert not result.stdout
+
+
+@pytest.mark.skipif(os.name != "posix", reason="uses a shell fixture")
+def test_local_renderer_gets_only_valid_urls_and_is_skipped_for_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    renderer = tmp_path / "render"
+    monkeypatch.setattr(aimode, "RENDERER", renderer)
+    monkeypatch.chdir(tmp_path)
+    renderer.write_text('#!/bin/sh\necho "$1" >> calls\ncat page.html\n')
+    renderer.chmod(0o700)
+    (tmp_path / "page.html").write_bytes(PAGE.read_bytes())
+    args = ["export", URL, "-o", "-"]
+    auto = CliRunner().invoke(app, args)
+    assert auto.exit_code == 0, auto.stderr
+    assert "Mice & insects" in auto.output
+    saved = CliRunner().invoke(app, [*args, "--from-file", str(PAGE)])
+    assert saved.exit_code == 0
+    with pytest.raises(ConvolvgerError):
+        aimode.AIModeProvider().fetch(URL + "/extra")
+    assert (tmp_path / "calls").read_text().splitlines() == [URL]
+    renderer.write_text("#!/bin/sh\ncat page.html\nexit 1\n")
+    failed = CliRunner().invoke(app, args)
+    assert failed.exit_code == 1
+    assert "--from-file" in failed.stderr
+    assert not failed.stdout
 
 
 def test_rendered_share_exports_in_document_order() -> None:

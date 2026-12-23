@@ -6,8 +6,7 @@ Give Convolvger the share link of a conversation from ChatGPT, Claude, Gemini,
 Grok, DeepSeek, Kimi, Qwen, Perplexity or Google AI Mode. It reads the
 conversation the link publishes, checks what it could and could not extract,
 and writes it out as a Markdown document to read or a JSON archive. It runs
-on your machine and needs no account. For Google AI Mode, supply the share
-link and the rendered HTML saved from your browser.
+on your machine and needs no account.
 
 ## Contents
 
@@ -34,7 +33,7 @@ link and the rendered HTML saved from your browser.
 | Kimi | fetched | `https://www.kimi.ai/share/ID` (also `www.kimi.com`, `kimi.moonshot.cn`) |
 | Qwen | fetched | `https://chat.qwen.ai/s/ID` (also `chat.qwenlm.ai`) |
 | Perplexity | captured in your browser | `https://www.perplexity.ai/search/ID` |
-| Google AI Mode (experimental) | saved HTML only (`--from-file`) | `https://share.google/aimode/ID` |
+| Google AI Mode (experimental) | configured browser helper or saved HTML | `https://share.google/aimode/ID` |
 
 *Fetched* means Convolvger asks for the conversation itself, as the share page
 does, with no cookie or account. *Captured* means the provider refuses programs
@@ -292,7 +291,13 @@ marks as cited. A thread longer than twenty turns arrives in pages and only
 the first page is captured; when more exist, the archive says so. An image
 inside an answer is kept in the JSON and reported as unmodelled.
 
-**Google AI Mode (experimental).** If you saved the `/async/folwr` response
+**Google AI Mode (experimental).** Google loads the answers with JavaScript.
+To export directly from a share link, configure an executable at
+`~/.config/convolvger/aimode`. It receives the original link as its only
+argument and must write the complete rendered HTML to standard output.
+For offline imports, `--from-file` skips the helper.
+
+If you saved the `/async/folwr` response
 from the browser's Network panel, pass that HTML directly to `--from-file`.
 The converter assembles the answers without running JavaScript.
 
@@ -303,8 +308,7 @@ the copied text as `rendered.html`. View Source shows the initial page,
 which may lack the conversation.
 
 Pass the original short link, not the address after redirects. Convolvger
-uses it to select the provider and record the source. The import runs
-offline and does not launch a browser.
+uses it to select the provider and record the source.
 
 ```
 convolvger export https://share.google/aimode/ID --from-file rendered.html -o -

@@ -7,7 +7,7 @@ into a Markdown document and a JSON archive on the user's own machine.
 It runs as the user, with the user's permissions. There is no server, no
 account and no stored credential.
 
-Everything a provider serves is untrusted. It enters in four ways:
+Everything a provider serves is untrusted. It enters in five ways:
 
 - **Fetched shares** (ChatGPT, Gemini, Grok, DeepSeek, Kimi, Qwen): the
   CLI requests the share over HTTPS with no cookie or token, following
@@ -23,10 +23,12 @@ Everything a provider serves is untrusted. It enters in four ways:
   - an `Origin` that differs from the origin of the URL the payload
     claims;
   - a URL that no provider handles.
+- **Google AI Mode**: if configured, the user's `~/.config/convolvger/aimode`
+  executable receives the validated share URL as one argument, without a
+  shell. Output is spooled to a temporary file and checked against the
+  32 MiB limit before parsing. The helper controls where the URL is sent.
 - **Saved snapshots** (`export` or `inspect` with `--from-file`): read up
-  to 32 MiB. This is the only input for Google AI Mode. The CLI validates
-  the original `https://share.google/aimode/ID` link and parses the saved
-  HTML without fetching the URL, launching a browser or running scripts.
+  to 32 MiB without fetching the URL or invoking a helper.
 - **Archives being checked** (`verify`): read with no size limit, by
   design, because an archive can be larger than its source.
 
