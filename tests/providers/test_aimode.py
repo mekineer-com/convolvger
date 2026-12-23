@@ -216,6 +216,27 @@ def test_answer_response_reassembles_only_the_matching_fragments() -> None:
             build_registry().detect(URL).parse(RawSource(url=URL, content=truncated))
 
 
+def test_citation_groups_follow_the_claim_not_the_order_of_hidden_cards() -> None:
+    html = """<div class="VndcI">Q</div><div class="mZJni">
+        <p>One.<span data-suuid="nCd0md|a-|"><a href="https://one.test"></a><button>+1</button></span></p>
+        <p>Two.<span data-suuid="nCd0md|b-|"><button>Sources</button></span></p>
+        <div style="display:none" data-crb-el="sfX1rc"><!--TgQPHd|||kB0Yic|[["b",["2"],null,0,"https://two.test","https://icon.test"]]--></div>
+        <div style="display:none" data-crb-el="Hrp5ac"><!--TgQPHd|||kB0Yic|[["a",["Title",null,null,null,null,"https://one.test"],0]]--></div>
+        <div style="display:none" data-crb-el="sfX1rc"><!--TgQPHd|||kB0Yic|[[&quot;a&quot;,[&quot;2&quot;],null,0,&quot;https://two.test&quot;]]--></div>
+        <p>Three.<span data-suuid="nCd0md|c-|"><a href="https://three.test"></a></span></p>
+        <div style="display:none" data-crb-el="sfX1rc"><!--TgQPHd|||kB0Yic|[["c",broken]]--></div>
+        </div>"""
+    result = build_registry().detect(URL).parse(RawSource(url=URL, content=html))
+    answer = result.conversation.messages[1]
+    assert answer.content == [TextBlock(text="One.[1][2]\n\nTwo.[2]\n\nThree.[3]")]
+    assert [c.url for c in answer.citations] == [
+        "https://one.test",
+        "https://two.test",
+        "https://three.test",
+    ]
+    assert [f.message for f in result.findings] == ["AI Mode source card unreadable"]
+
+
 def test_code_links_and_omitted_image() -> None:
     html = """<div class="VndcI">Q</div><div class="mZJni">
         <section>A</section><section>B</section><img alt="chart">

@@ -1,8 +1,10 @@
 """Read AI Mode turns from a rendered page or the original answer response."""
 
 import re
+from html import unescape
 from html.parser import HTMLParser
 
+from convolvger.core import jsonload
 from convolvger.core.citations import Sources
 from convolvger.core.findings import finding
 from convolvger.core.models import (
@@ -86,9 +88,51 @@ def _table(rows: list[list[str]]) -> str:
     return "\n\n" + "\n".join(lines) + "\n\n"
 
 
-class _Turns(HTMLParser):
+class _CitationGroups(HTMLParser):
+    """Google puts source cards after the claims, sometimes after a whole list."""
+
     def __init__(self) -> None:
         super().__init__()
+        self.urls: dict[str, dict[str, None]] = {}
+        self.card = False
+        self.unread = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.card = tag == "div" and "data-crb-el" in dict(attrs)
+        if self.card:
+            self.unread += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        self.card = False
+
+    def handle_comment(self, data: str) -> None:
+        if not self.card or "|[[" not in data:
+            return
+        self.card = False
+        try:
+            payload = jsonload.loads(unescape(data.split("|", 4)[-1]))
+        except ValueError:
+            return
+        # A full card embeds its URL in the description. A repeated source
+        # has only a reference number there and carries its URL separately.
+        match payload:
+            case [[str(group), [_, _, _, _, _, str(url), *_], *_]] | [
+                [str(group), [str()], None, 0, str(url), *_]
+            ]:
+                pass
+            case _:
+                return
+        if url.startswith(("https://", "http://")):
+            self.urls.setdefault(f"nCd0md|{group}-|", {})[url] = None
+            self.unread -= 1
+
+
+class _Turns(HTMLParser):
+    def __init__(self, groups: _CitationGroups) -> None:
+        super().__init__()
+        self.groups = groups
+        self.group_depth = 0
+        self.group_links: dict[str, None] = {}
         self.messages: list[Message] = []
         self.stack: list[str] = []
         self.skip: int | None = None
@@ -192,14 +236,16 @@ class _Turns(HTMLParser):
             self.parts.append("\n")
         elif tag in {"th", "td"}:
             self.parts.append(" ")
-        elif (
-            tag == "a"
-            and self.role == MessageRole.ASSISTANT
-            and "pre" not in self.stack
-        ):
-            href = a.get("href") or ""
-            if href.startswith(("https://", "http://")):
-                self.link = href
+        elif self.role == MessageRole.ASSISTANT and "pre" not in self.stack:
+            if tag == "span" and (
+                urls := self.groups.urls.get(a.get("data-suuid") or "")
+            ):
+                self.group_depth = len(self.stack)
+                self.group_links = urls.copy()
+            elif tag == "a":
+                href = a.get("href") or ""
+                if href.startswith(("https://", "http://")):
+                    self.link = href
 
     def handle_data(self, data: str) -> None:
         if self.skip is not None:
@@ -240,8 +286,13 @@ class _Turns(HTMLParser):
                 self._flush(code=True)
             elif tag in BLOCK:
                 self.parts.append("\n")
+            elif depth == self.group_depth:
+                self.parts.extend(self.sources.marker(url) for url in self.group_links)
+                self.group_links.clear()
+                self.group_depth = 0
             elif tag == "a" and self.link:
                 self.parts.append(self.sources.marker(self.link))
+                self.group_links.pop(self.link, None)  # Already shown by the widget.
                 self.link = None
 
     def _flush(self, *, code: bool = False) -> None:
@@ -281,7 +332,10 @@ class _Turns(HTMLParser):
 
 
 def parse(source: RawSource) -> ParseResult:
-    parser = _Turns()
+    groups = _CitationGroups()
+    groups.feed(source.content)
+    groups.close()
+    parser = _Turns(groups)
     parser.feed(source.content)
     parser.close()
     if parser.pending:
@@ -297,6 +351,13 @@ def parse(source: RawSource) -> ParseResult:
         )
     first = parser.messages[0].content[0]
     assert isinstance(first, TextBlock)
+    findings = []
+    if parser.omitted_image:
+        findings.append(finding("unmodelled_content_type", "AI Mode image omitted"))
+    if groups.unread:
+        findings.append(
+            finding("unmodelled_content_type", "AI Mode source card unreadable")
+        )
     return ParseResult(
         conversation=Conversation(
             provider="aimode",
@@ -304,7 +365,5 @@ def parse(source: RawSource) -> ParseResult:
             title=first.text,
             messages=parser.messages,
         ),
-        findings=[finding("unmodelled_content_type", "AI Mode image omitted")]
-        if parser.omitted_image
-        else [],
+        findings=findings,
     )
