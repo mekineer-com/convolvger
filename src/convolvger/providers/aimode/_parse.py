@@ -15,7 +15,6 @@ from convolvger.core.models import (
 )
 from convolvger.core.results import ParseError, ParseResult
 from convolvger.core.source import RawSource
-from convolvger.providers.aimode._fetch import FALLBACK
 
 VOID = {
     "area",
@@ -65,7 +64,10 @@ BLOCK = {
     "dd",
     "figcaption",
 }
-CHALLENGE = f"Google returned a bot challenge (CAPTCHA), not a conversation. {FALLBACK}"
+CHALLENGE = (
+    "The saved page contains a Google bot challenge (CAPTCHA), not a conversation. "
+    "Save the rendered conversation in your browser and retry with --from-file."
+)
 INCOMPLETE = (
     "Google AI Mode conversation is incomplete: expected a prompt "
     "and a rendered answer for each turn."

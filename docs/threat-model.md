@@ -7,18 +7,12 @@ into a Markdown document and a JSON archive on the user's own machine.
 It runs as the user, with the user's permissions. There is no server, no
 account and no stored credential.
 
-Everything a provider serves is untrusted. It enters in five ways:
+Everything a provider serves is untrusted. It enters in four ways:
 
 - **Fetched shares** (ChatGPT, Gemini, Grok, DeepSeek, Kimi, Qwen): the
   CLI requests the share over HTTPS with no cookie or token, following
   redirects. Bodies are read through `providers/_http.py`, which refuses
   more than 32 MiB counted after decompression.
-- **Rendered shares** (Google AI Mode): only an HTTPS `share.google/aimode/ID`
-  link can launch system Chromium. It runs page scripts in a temporary
-  profile with the browser sandbox intact. The URL restriction applies to
-  the initial navigation, not redirects or subresources. A 45-second
-  timeout bounds the launch. The 32 MiB limit applies to the serialized
-  DOM read from temporary storage, not Chromium's own resource usage.
 - **Captured shares** (Claude, Perplexity): a bookmarklet
   (`capture/bookmarklet.py`) runs on the share page, reads the page's own
   API with the user's session, and posts the result to a listener
@@ -29,7 +23,10 @@ Everything a provider serves is untrusted. It enters in five ways:
   - an `Origin` that differs from the origin of the URL the payload
     claims;
   - a URL that no provider handles.
-- **Saved snapshots** (`export --from-file`): read up to 32 MiB.
+- **Saved snapshots** (`export` or `inspect` with `--from-file`): read up
+  to 32 MiB. This is the only input for Google AI Mode. The CLI validates
+  the original `https://share.google/aimode/ID` link and parses the saved
+  HTML without fetching the URL, launching a browser or running scripts.
 - **Archives being checked** (`verify`): read with no size limit, by
   design, because an archive can be larger than its source.
 

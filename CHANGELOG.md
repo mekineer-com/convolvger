@@ -8,7 +8,8 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Experimental Google AI Mode import from rendered share pages.
+- Experimental Google AI Mode import with the original share link and
+  `--from-file` pointing to rendered HTML saved from a browser.
 - Python 3.15 is supported and checked in CI. The test suite passes on
   CPython 3.15.2 on Linux and on Windows
 

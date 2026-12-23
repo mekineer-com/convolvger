@@ -6,8 +6,8 @@ Give Convolvger the share link of a conversation from ChatGPT, Claude, Gemini,
 Grok, DeepSeek, Kimi, Qwen, Perplexity or Google AI Mode. It reads the
 conversation the link publishes, checks what it could and could not extract,
 and writes it out as a Markdown document to read or a JSON archive. It runs
-on your machine and needs no account. Google AI Mode uses a separate
-Chromium process that loads the page's resources.
+on your machine and needs no account. For Google AI Mode, supply the share
+link and the rendered HTML saved from your browser.
 
 ## Contents
 
@@ -34,7 +34,7 @@ Chromium process that loads the page's resources.
 | Kimi | fetched | `https://www.kimi.ai/share/ID` (also `www.kimi.com`, `kimi.moonshot.cn`) |
 | Qwen | fetched | `https://chat.qwen.ai/s/ID` (also `chat.qwenlm.ai`) |
 | Perplexity | captured in your browser | `https://www.perplexity.ai/search/ID` |
-| Google AI Mode (experimental) | rendered by Chromium or saved HTML | `https://share.google/aimode/ID` |
+| Google AI Mode (experimental) | saved HTML only (`--from-file`) | `https://share.google/aimode/ID` |
 
 *Fetched* means Convolvger asks for the conversation itself, as the share page
 does, with no cookie or account. *Captured* means the provider refuses programs
@@ -292,22 +292,25 @@ marks as cited. A thread longer than twenty turns arrives in pages and only
 the first page is captured; when more exist, the archive says so. An image
 inside an answer is kept in the JSON and reported as unmodelled.
 
-**Google AI Mode (experimental).** Use the original short link and the
-HTML saved after the answers appear. A direct request opens Chromium in
-a disposable profile and can return a CAPTCHA instead of the conversation.
+**Google AI Mode (experimental).** Open the share in your browser and wait
+until all the answers are visible. In developer tools, right-click the
+`<html>` element in the Elements panel, choose **Copy outerHTML**, and save
+the copied text as `rendered.html`. View Source shows the initial page,
+which may lack the conversation.
+
+Pass the original short link, not the address after redirects. Convolvger
+uses it to select the provider and record the source. The import runs
+offline and does not launch a browser.
 
 ```
 convolvger export https://share.google/aimode/ID --from-file rendered.html -o -
-convolvger export https://share.google/aimode/ID -o -
 ```
 
-The first command runs offline. Supply the rendered HTML
-(`document.documentElement.outerHTML`), not View Source. Both paths
-extract recognized prompts, answer text, code and inline web links, not the
-full page. Lists and tables are reduced to text, and only turns present
-in the DOM can be read. Markdown and JSON
-exports were checked against the visible text of a five-turn public share
-saved in Edge with a Spanish interface and English conversation.
+The import extracts recognized prompts, answer text, code and inline web
+links, not the full page. Lists and tables are reduced to text, and only
+turns present in the DOM can be read. Markdown and JSON exports were
+checked against the visible text of a five-turn public share saved in Edge
+with a Spanish interface and English conversation.
 
 **Reasoning, in general.** Reasoning is shown only in the shape measured in
 real shares; reasoning in any other shape is kept in the JSON and reported as a
@@ -341,10 +344,10 @@ stayed the same. A comparison of anything but the content would have called
 the two the same file. Nothing about the conversation had changed; the
 provider's rendering of it had.
 
-That is why every export records when it was retrieved, reports what it could
-not render, and never silently drops content. An archive is a claim about what
-was there when you looked, and it is only trustworthy if it also says when you
-looked and what it could not see.
+That is why exports record the retrieval time when known and report what
+they could not render. For `--from-file`, the retrieval time is unknown.
+An archive is a claim about what was there when you looked, and it is only
+trustworthy if it also says when you looked and what it could not see.
 
 Convolvger does not recover private conversations, hidden model state, deleted
 content, or attachments the provider does not publish. If it is not in the

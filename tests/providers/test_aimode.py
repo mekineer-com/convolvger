@@ -1,6 +1,4 @@
-import subprocess
 from pathlib import Path
-from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -40,76 +38,17 @@ def test_only_ai_mode_shares_are_claimed(url: str) -> None:
         build_registry().get("aimode").fetch(url)
 
 
-def test_missing_browser_explains_how_to_import(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr("shutil.which", lambda _: None)
-    result = CliRunner().invoke(app, ["export", URL, "-o", "-"])
+@pytest.mark.parametrize("command", ["export", "inspect"])
+def test_url_alone_explains_how_to_import(command: str) -> None:
+    result = CliRunner().invoke(app, [command, URL])
     assert result.exit_code == 1
-    assert "Chromium" in result.stderr
-    assert "--from-file" in result.stderr
+    assert "browser" in result.stderr
+    assert "rendered page" in result.stderr
+    assert "--from-file rendered.html" in result.stderr
     assert not result.stdout
 
 
-def test_url_uses_disposable_chromium(monkeypatch: pytest.MonkeyPatch) -> None:
-    profiles: list[Path] = []
-    monkeypatch.setattr("shutil.which", lambda _: "/bin/chromium")
-    monkeypatch.setenv("CHROMIUM_USER_FLAGS", "--no-sandbox")
-
-    def render(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
-        assert args[0] == "/bin/chromium"
-        assert args[-1] == URL
-        assert "--headless" in args and "--dump-dom" in args
-        assert "--no-sandbox" not in args
-        assert "CHROMIUM_USER_FLAGS" not in kwargs["env"]
-        assert 0 < kwargs["timeout"] <= 60
-        profile = next(
-            arg.split("=", 1)[1] for arg in args if arg.startswith("--user-data-dir=")
-        )
-        profiles.append(Path(profile))
-        assert profiles[-1].is_dir()
-        kwargs["stdout"].write(PAGE.read_bytes())
-        return subprocess.CompletedProcess(args, 0)
-
-    monkeypatch.setattr(subprocess, "run", render)
-    result = CliRunner().invoke(app, ["export", URL, "-f", "json", "-o", "-"])
-    assert result.exit_code == 0, result.output
-    archive = ArchiveEnvelope.model_validate_json(result.stdout)
-    assert archive.retrieved_at is not None
-    assert archive.conversation.source_url == URL
-    assert len(archive.conversation.messages) == 4
-    assert len(profiles) == 1 and not profiles[0].exists()
-
-
-@pytest.mark.parametrize("reason", ["timed out", "empty", "failed", "CAPTCHA", "limit"])
-def test_browser_failures(monkeypatch: pytest.MonkeyPatch, reason: str) -> None:
-    monkeypatch.setattr("shutil.which", lambda _: "/bin/chromium")
-    monkeypatch.setattr("convolvger.providers._http.MAX_BYTES", 128)
-
-    def render(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
-        if reason == "timed out":
-            raise subprocess.TimeoutExpired(args, 30)
-        if reason == "CAPTCHA":
-            kwargs["stdout"].write(b'<form id="captcha-form"></form>')
-        if reason == "limit":
-            kwargs["stdout"].write(b"x" * 129)
-        return subprocess.CompletedProcess(args, 1 if reason == "failed" else 0)
-
-    monkeypatch.setattr(subprocess, "run", render)
-    result = CliRunner().invoke(app, ["export", URL, "-o", "-"])
-    assert result.exit_code == 1
-    assert reason in result.stderr
-    if reason != "limit":
-        assert "--from-file" in result.stderr
-    assert not result.stdout
-
-
-def test_rendered_share_exports_in_document_order(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(
-        "subprocess.run", lambda *a, **kw: pytest.fail("browser launched")
-    )
+def test_rendered_share_exports_in_document_order() -> None:
     args = ["export", URL, "--from-file", str(PAGE), "-o", "-"]
     result = CliRunner().invoke(app, [*args, "-f", "json"])
     assert result.exit_code == 0, result.output
@@ -202,8 +141,8 @@ def test_heading_prompt_and_preformatted_answer() -> None:
 @pytest.mark.parametrize(
     ("html", "reason"),
     [
-        ('<form id="captcha-form"></form>', "challenge"),
-        ("Our systems have detected unusual traffic", "challenge"),
+        ('<form id="captcha-form"></form>', "challenge.*--from-file"),
+        ("Our systems have detected unusual traffic", "challenge.*--from-file"),
         ("<title>Google Search</title><main>Preview</main>", "rendered"),
         ('<div class="VndcI">Only a question</div>', "incomplete"),
         ('<div class="mZJni">Orphan answer</div>', "incomplete"),
