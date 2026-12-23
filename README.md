@@ -32,7 +32,7 @@ on your machine and needs no account.
 | DeepSeek | fetched | `https://chat.deepseek.com/share/ID` |
 | Kimi | fetched | `https://www.kimi.ai/share/ID` (also `www.kimi.com`, `kimi.moonshot.cn`) |
 | Qwen | fetched | `https://chat.qwen.ai/s/ID` (also `chat.qwenlm.ai`) |
-| Perplexity | captured in your browser | `https://www.perplexity.ai/search/ID` |
+| Perplexity | captured in your browser | `https://www.perplexity.ai/search/ID` or `https://www.perplexity.ai/session/ID` |
 | Google AI Mode (experimental) | captured in your browser | `https://share.google/aimode/ID` |
 
 *Fetched* means Convolvger asks for the conversation itself, as the share page
@@ -253,13 +253,14 @@ the archive drops nothing served, and never appears in the Markdown document.
 tries the share page if needed. It also reads saved pages in the older
 `__NEXT_DATA__` format. Thoughts and reasoning recaps are shown as reasoning.
 
-**Claude.** Captured. Tool calls and their results are kept as such.
+**Claude.** Captured. Citations follow the text Claude marked. Tool calls
+and their results stay separate from the answer.
 
 **Gemini.** The page is an application shell that loads its conversation
 separately; Convolvger asks for that data. The third link form,
 `share.gemini.google`, is a shortener whose token is not the conversation's
-id, so it costs one extra request to resolve. The answer is left as served
-and the sources its text spans cite are listed under it. Links to different
+id, so it costs one extra request to resolve. Convolvger places a citation
+beside a claim when Gemini's quoted text and positions agree. Links to different
 passages on the same page stay distinct. The JSON keeps the citation data
 and the searches the model ran. A deleted or unknown share answers with an
 empty success rather than an error, and is reported as missing.
@@ -329,8 +330,8 @@ uses it to select the provider and record the source.
 convolvger export https://share.google/aimode/ID --from-file rendered.html -o -
 ```
 
-Convolvger keeps tables in Markdown and numbers sources beside the claims
-they support. Lists and headings currently come through as plain paragraphs.
+Convolvger keeps headings, lists and tables in Markdown and numbers
+sources beside the claims they support.
 
 If you get an `AI Mode source card unreadable` warning, try opening the
 share in Firefox and capturing it again. In our tests, Google supplied only
