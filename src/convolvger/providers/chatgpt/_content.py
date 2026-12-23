@@ -87,7 +87,9 @@ def to_blocks(
         return []
 
     content_type = content.get("content_type")
-    if content_type == "text":
+    if content_type == "text" or (
+        content_type is None and isinstance(content.get("parts"), list)
+    ):
         return _text_blocks(content)
     if content_type == "code":
         return _code_blocks(content)

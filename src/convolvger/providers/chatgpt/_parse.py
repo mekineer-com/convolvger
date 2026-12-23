@@ -1,5 +1,6 @@
 """Mapping of a decoded ChatGPT share snapshot onto a Conversation."""
 
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -149,9 +150,18 @@ def _message(node: dict[str, Any], findings: list[Finding]) -> Message | None:
 def parse(source: RawSource) -> ParseResult:
     """Convert a fetched ChatGPT share snapshot into a Conversation."""
     findings: list[Finding] = []
-    if source.content.lstrip().startswith("{"):
+    legacy = re.search(
+        r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', source.content, re.S
+    )
+    if legacy or source.content.lstrip().startswith("{"):
         try:
-            payload = load_json(source.content, findings)
+            payload = load_json(legacy[1] if legacy else source.content, findings)
+            if legacy:
+                payload = payload["props"]["pageProps"]["serverResponse"]["data"]
+                if not isinstance(payload, dict):
+                    raise ValueError("missing conversation")
+        except (KeyError, TypeError) as exc:
+            raise ParseError("Invalid saved ChatGPT page", findings) from exc
         except ValueError as exc:
             raise ParseError(f"Invalid ChatGPT share JSON: {exc}") from exc
     else:

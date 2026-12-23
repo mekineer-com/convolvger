@@ -16,6 +16,7 @@ import httpx
 from convolvger.core.errors import ConvolvgerError
 from convolvger.core.source import RawSource
 from convolvger.providers import _http
+from convolvger.providers.chatgpt._turbostream import load_json
 
 USER_AGENT = f"convolvger/{version('convolvger')} (+https://github.com/fahadbilalsaleem/convolvger)"
 TIMEOUT = httpx.Timeout(30.0)
@@ -45,8 +46,36 @@ def _build_client() -> httpx.Client:
     )
 
 
+def _usable(body: str) -> bool:
+    try:
+        data = load_json(body, [])
+    except ValueError:
+        return False
+    if not isinstance(data, dict) or not isinstance(data.get("title"), str | None):
+        return False
+    nodes = data.get("linear_conversation")
+    if not isinstance(nodes, list):
+        return False
+    found = False
+    for node in nodes:
+        if not isinstance(node, dict):
+            return False
+        message = node.get("message")
+        if message is None:
+            continue
+        if not isinstance(message, dict) or not isinstance(
+            message.get("content"), dict
+        ):
+            return False
+        content = message["content"]
+        if "parts" in content and not isinstance(content["parts"], list):
+            return False
+        found |= bool(content.get("parts") or content.get("text"))
+    return found
+
+
 def fetch(url: str, *, client: httpx.Client | None = None) -> RawSource:
-    """Retrieve the share page, or its public JSON if the page is a preview.
+    """Prefer the public JSON; fall back to messages embedded in the page.
 
     ``client`` is injectable so tests can supply a mock transport. The
     URL is recorded exactly as supplied, without normalisation.
@@ -55,17 +84,8 @@ def fetch(url: str, *, client: httpx.Client | None = None) -> RawSource:
     active = client or _build_client()
     try:
         try:
-            response, body = _http.read(
-                active, "GET", url, too_large=FetchError, share_url=url
-            )
-            # A successful share page can contain only a social preview.
             share = re.fullmatch(r"/+share/+([a-zA-Z0-9_-]+)/*", urlsplit(url).path)
-            if (
-                share
-                and response.status_code == 200
-                and body.lstrip().startswith("<")
-                and "linear_conversation" not in body
-            ):
+            if share:
                 response, body = _http.read(
                     active,
                     "GET",
@@ -73,6 +93,14 @@ def fetch(url: str, *, client: httpx.Client | None = None) -> RawSource:
                     headers={"Accept": "application/json"},
                     too_large=FetchError,
                     share_url=url,
+                )
+            if (
+                not share
+                or response.status_code in (403, 404)
+                or (response.status_code == 200 and not _usable(body))
+            ):
+                response, body = _http.read(
+                    active, "GET", url, too_large=FetchError, share_url=url
                 )
         except httpx.TimeoutException as exc:
             raise TransientFetchError(f"Request timed out: {url}") from exc

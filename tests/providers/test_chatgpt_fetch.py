@@ -61,27 +61,17 @@ def test_url_is_recorded_without_normalisation() -> None:
 
 
 @pytest.mark.parametrize(
-    ("link", "page"),
+    "link",
     [
-        (
-            "https://chat.openai.com/share/demo-123/?utm_source=x#top",
-            "<title>Preview</title>",
-        ),
-        (
-            "https://chatgpt.com/share//demo-123",
-            '<script>streamController.enqueue("[]")</script>',
-        ),
+        "https://chat.openai.com/share/demo-123/?utm_source=x#top",
+        "https://chatgpt.com/share//demo-123",
     ],
 )
-def test_preview_fetches_conversation_and_keeps_the_supplied_url(
-    link: str, page: str
-) -> None:
+def test_public_json_needs_one_request_and_keeps_the_supplied_url(link: str) -> None:
     requests: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(str(request.url))
-        if len(requests) == 1:
-            return httpx.Response(200, html=page)
         return httpx.Response(
             200,
             json={
@@ -101,26 +91,38 @@ def test_preview_fetches_conversation_and_keeps_the_supplied_url(
     provider = ChatGPTProvider()
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         source = provider.fetch(link, client=client)
-    assert requests == [link, "https://chatgpt.com/backend-api/share/demo-123"]
+    assert requests == ["https://chatgpt.com/backend-api/share/demo-123"]
     chat = provider.parse(source).conversation
     assert chat.source_url == link
     assert chat.title == "Example"
     assert len(chat.messages) == 1
 
 
-def test_page_with_embedded_data_needs_only_one_request() -> None:
-    calls = 0
+@pytest.mark.parametrize(
+    "body",
+    [
+        "null",
+        "{}",
+        "not JSON",
+        '{"linear_conversation":[]}',
+        '{"linear_conversation":[{"message":{"content":{"parts":"hello"}}}]}',
+    ],
+)
+def test_unusable_json_falls_back_to_saved_page_format(body: str) -> None:
+    calls = []
+    html = """<script id="__NEXT_DATA__" type="application/json">
+    {"props":{"pageProps":{"serverResponse":{"data":{"linear_conversation":[
+      {"message":{"author":{"role":"user"},"content":{"parts":["Hello"]}}}
+    ]}}}}}</script>"""
 
     def handler(request: httpx.Request) -> httpx.Response:
-        nonlocal calls
-        calls += 1
-        return httpx.Response(
-            200, html='<script>streamController.enqueue("linear_conversation")</script>'
-        )
+        calls.append(str(request.url))
+        return httpx.Response(200, text=body if len(calls) == 1 else html)
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        fetch(URL, client=client)
-    assert calls == 1
+        raw = fetch(URL, client=client)
+    assert len(calls) == 2 and calls[-1] == URL
+    assert "Hello" in str(ChatGPTProvider().parse(raw).conversation.messages[0].content)
 
 
 def test_404_raises_share_not_found() -> None:
