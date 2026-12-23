@@ -75,7 +75,8 @@ def _block_spans(text: str) -> list[tuple[int, int]]:
     """Track quoted fences and measure indentation from the list item's text."""
     spans: list[tuple[int, int]] = []
     fence = ""
-    depth = indent = offset = opening = 0
+    depth = offset = opening = 0
+    indents = [0]
     can_indent = True
     for raw in text.splitlines(keepends=True):
         start = offset
@@ -97,18 +98,20 @@ def _block_spans(text: str) -> list[tuple[int, int]]:
             spans.append((opening, start))
             fence = ""
         if quotes != depth:
-            depth, indent, can_indent = quotes, 0, True
+            depth = quotes
+            indents = [0]
+            can_indent = True
         if not line:
             can_indent = True
             continue
         spaces = len(line) - len(body)
-        if spaces < indent:
-            indent = 0
-        if can_indent and spaces >= indent + 4:
+        while spaces < indents[-1]:
+            indents.pop()
+        if can_indent and spaces >= indents[-1] + 4:
             spans.append((start, offset))
             continue
         if item := ITEM.match(body):
-            indent = spaces + item.end()
+            indents.append(spaces + item.end())
             body = body[item.end() :]
         if match := FENCE.fullmatch(body):
             fence = match[1] or match[2]

@@ -54,6 +54,7 @@ def test_a_marker_inside_a_code_block_is_content(code: str) -> None:
     [
         "1. Setup\n\n    See [[1]].",
         "- Setup\n\n    - Nested [[1]].",
+        "1. Setup\n\n    - Nested\n\n    Back at parent [[1]].\n\n       x = [[2]]",
         "1. ```bash\n   echo [[2]]\n   ```\n\nAfter [[1]].",
         "> ```\n> [[2]]\n>```\n\nAfter [[1]].",
         ">```\n> [[2]]\n> ```\n\nAfter [[1]].",
@@ -64,6 +65,12 @@ def test_a_marker_inside_a_code_block_is_content(code: str) -> None:
 )
 def test_citations_in_list_prose_and_after_code(text: str) -> None:
     assert lift(text, MARKER, known).lifted == ["[[1]]"]
+
+
+@pytest.mark.parametrize("indent", ["    ", "\t"])
+def test_citations_in_loose_nested_items(indent: str) -> None:
+    text = f"1. A\n\n{indent}- B [[1]]\n\n{indent}- C [[2]]\n\n{indent}- D [[1]]"
+    assert lift(text, MARKER, known).lifted == ["[[1]]", "[[2]]", "[[1]]"]
 
 
 def test_a_marker_inside_inline_code_is_content() -> None:
