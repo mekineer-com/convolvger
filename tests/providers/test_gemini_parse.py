@@ -16,7 +16,7 @@ SHARE_URL = "https://gemini.google.com/share/0000000000ab"
 
 
 def body(payload: object) -> str:
-    inner = json.dumps(payload, ensure_ascii=False)
+    inner = json.dumps(payload)
     frame = json.dumps(
         [["wrb.fr", "ujx1Bf", inner, None, None, None, "generic"]], ensure_ascii=False
     )
@@ -152,6 +152,7 @@ def test_markers_follow_the_exact_markdown_claim(
         ("Other", [[0, 5], [0, 5]]),
         ("Same.", [[0, 5], [0, 99]]),
         ("Same.", [[False, 5], [0, 5]]),
+        ("Same.\ud800", [[0, 5], [0, 5]]),
         ("`Same.`", [[1, 6], [1, 6]]),
         ("~~~\nSame.\n~~~", [[4, 9], [4, 9]]),
         ("    Same.", [[4, 9], [4, 9]]),

@@ -151,7 +151,12 @@ def _cited(
         if isinstance(title, str) and title:
             titles[url] = title
         claims.append((_at(row, 0), sources.marker(url)))
-    return _marked(answer, claims), sources.citations
+    try:
+        return _marked(answer, claims), sources.citations
+    except UnicodeEncodeError:
+        # Damaged Unicode has no reliable byte offsets. The provider
+        # replaces and reports unpaired surrogates after parsing.
+        return answer, sources.citations
 
 
 def _messages(turn: Any, index: int, findings: list[Finding]) -> list[Message]:
