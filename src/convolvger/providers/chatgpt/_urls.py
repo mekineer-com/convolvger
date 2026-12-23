@@ -27,4 +27,6 @@ def is_share_url(url: str) -> bool:
         return False
 
     segments = [segment for segment in parts.path.split("/") if segment]
-    return len(segments) == 2 and segments[0] == "share"
+    return (
+        len(segments) == 2 and segments[0] == "share" and segments[1] not in (".", "..")
+    )

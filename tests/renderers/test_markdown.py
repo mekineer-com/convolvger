@@ -32,6 +32,17 @@ def conversation(*messages: Message, title: str | None = None) -> Conversation:
     )
 
 
+def test_role_filter_counts_the_original_snapshot() -> None:
+    chat = conversation(
+        text(MessageRole.TOOL, "debug"), text(MessageRole.USER, "hello")
+    )
+    doc = render_markdown(chat, exclude_roles=frozenset({MessageRole.TOOL}))
+    assert "2 in snapshot, 1 rendered" in doc
+    assert "Omitted by role filter: 1" in doc
+    assert "debug" not in doc and "hello" in doc
+    assert len(chat.messages) == 2
+
+
 def text(
     role: MessageRole,
     body: str,

@@ -34,6 +34,7 @@ def test_accepts_share_urls(url: str) -> None:
         f"https://notchatgpt.com/share/{SHARE_ID}",
         f"http://chatgpt.com/share/{SHARE_ID}",
         f"https://chatgpt.com/share/{SHARE_ID}/continue",
+        "https://chatgpt.com/share/..",
         f"https://chatgpt.com/c/{SHARE_ID}",
         f"https://claude.ai/share/{SHARE_ID}",
         "https://chatgpt.com/share/",

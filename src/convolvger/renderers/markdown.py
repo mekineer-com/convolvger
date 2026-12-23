@@ -203,6 +203,7 @@ def _provenance(
     omitted_hidden: int,
     omitted_inactive: int,
     omitted_empty: int,
+    omitted_roles: int,
     findings: list[Finding] | None,
     fetched_at: datetime | None,
 ) -> str:
@@ -227,7 +228,9 @@ def _provenance(
         lines.append(f"- Omitted as deactivated branches: {omitted_inactive}")
     if omitted_empty:
         lines.append(f"- Omitted as carrying no renderable content: {omitted_empty}")
-    if omitted_hidden or omitted_inactive or omitted_empty:
+    if omitted_roles:
+        lines.append(f"- Omitted by role filter: {omitted_roles}")
+    if omitted_hidden or omitted_inactive or omitted_empty or omitted_roles:
         lines.append("- Omitted messages are preserved in full in the JSON export.")
     withheld = collapse(
         item.model_copy(update={"message_id": None})
@@ -265,6 +268,7 @@ def render_markdown(
     *,
     include_hidden: bool = False,
     include_inactive: bool = False,
+    exclude_roles: frozenset[MessageRole] = frozenset(),
     findings: list[Finding] | None = None,
     fetched_at: datetime | None = None,
 ) -> str:
@@ -277,6 +281,7 @@ def render_markdown(
     omitted_hidden = 0
     omitted_inactive = 0
     omitted_empty = 0
+    omitted_roles = 0
 
     for message in conversation.messages:
         if not message.visible and not include_hidden:
@@ -288,6 +293,9 @@ def render_markdown(
         if not message.content:
             omitted_empty += 1
             continue
+        if message.role in exclude_roles:
+            omitted_roles += 1
+            continue
         selected.append(message)
 
     sections = [
@@ -297,6 +305,7 @@ def render_markdown(
             omitted_hidden,
             omitted_inactive,
             omitted_empty,
+            omitted_roles,
             findings,
             fetched_at,
         )
