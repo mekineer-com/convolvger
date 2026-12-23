@@ -34,7 +34,7 @@ def test_it_declines_pages_that_are_not_share_pages() -> None:
     link = bookmarklet()
 
     assert '"h":["claude.ai"],"p":"^/share/([^/?#]+)"' in link
-    assert '"h":["www.perplexity.ai"],"p":"^/search/([^/?#]+)"' in link
+    assert '"h":["www.perplexity.ai"],"p":"^/(?:search|session)/([^/?#]+)"' in link
     assert "open a share page first" in link
 
 
