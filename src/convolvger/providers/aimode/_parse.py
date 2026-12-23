@@ -4,6 +4,7 @@ import re
 from html.parser import HTMLParser
 
 from convolvger.core.citations import Sources
+from convolvger.core.findings import finding
 from convolvger.core.models import (
     CodeBlock,
     ContentBlock,
@@ -14,6 +15,7 @@ from convolvger.core.models import (
 )
 from convolvger.core.results import ParseError, ParseResult
 from convolvger.core.source import RawSource
+from convolvger.providers.aimode._fetch import FALLBACK
 
 VOID = {
     "area",
@@ -45,8 +47,25 @@ IGNORE = {
     "template",
     "textarea",
 }
-BLOCK = {"div", "p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr"}
-CHALLENGE = "Google returned a bot challenge (CAPTCHA), not a conversation."
+BLOCK = {
+    "div",
+    "p",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "li",
+    "tr",
+    "section",
+    "article",
+    "blockquote",
+    "dt",
+    "dd",
+    "figcaption",
+}
+CHALLENGE = f"Google returned a bot challenge (CAPTCHA), not a conversation. {FALLBACK}"
 INCOMPLETE = (
     "Google AI Mode conversation is incomplete: expected a prompt "
     "and a rendered answer for each turn."
@@ -66,6 +85,7 @@ class _Turns(HTMLParser):
         self.parts: list[str] = []
         self.sources = Sources(lambda url: (url, None))
         self.link: str | None = None
+        self.omitted_image = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag not in VOID:
@@ -75,6 +95,8 @@ class _Turns(HTMLParser):
         if tag in VOID:
             if tag == "br" and self.root is not None:
                 self.parts.append("\n")
+            if tag == "img" and self.root is not None and dict(attrs).get("alt") != "":
+                self.omitted_image = True
             return
         a = dict(attrs)
         if a.get("id") in {"captcha-form", "recaptcha"} or (
@@ -94,6 +116,15 @@ class _Turns(HTMLParser):
         ):
             self.skip = len(self.stack)
             return
+        prompt = bool(classes & {"VndcI", "Ax52xb"}) or (
+            {"ilZyRc", "R7mRQb"} <= classes and "hzIy" not in classes
+        )
+        answer = a.get("data-xid") == "VpUvz" or "mZJni" in classes
+        if self.root is not None and (
+            (prompt and self.role == MessageRole.ASSISTANT)
+            or (answer and self.role == MessageRole.USER)
+        ):
+            raise ParseError(INCOMPLETE)
         # Some turns only name the prompt in the accessible answer heading.
         if tag == "h3" and classes & {"MheKwc", "iMqumd"}:
             if self.root is not None or len(self.messages) % 2:
@@ -105,11 +136,9 @@ class _Turns(HTMLParser):
         elif self.root is None:
             # tonYlb wraps the whole shared thread. Its first prompt-shaped
             # child can be an empty placeholder rather than an actual turn.
-            if classes & {"VndcI", "Ax52xb"} or (
-                {"ilZyRc", "R7mRQb"} <= classes and "hzIy" not in classes
-            ):
+            if prompt:
                 self.role = MessageRole.USER
-            elif a.get("data-xid") == "VpUvz" or "mZJni" in classes:
+            elif answer:
                 self.role = MessageRole.ASSISTANT
             else:
                 return
@@ -120,7 +149,11 @@ class _Turns(HTMLParser):
             self.parts.append("\n")
         elif tag in {"th", "td"}:
             self.parts.append(" ")
-        elif tag == "a" and self.role == MessageRole.ASSISTANT:
+        elif (
+            tag == "a"
+            and self.role == MessageRole.ASSISTANT
+            and "pre" not in self.stack
+        ):
             href = a.get("href") or ""
             if href.startswith(("https://", "http://")):
                 self.link = href
@@ -208,5 +241,8 @@ def parse(source: RawSource) -> ParseResult:
             source_url=source.url,
             title=first.text,
             messages=parser.messages,
-        )
+        ),
+        findings=[finding("unmodelled_content_type", "AI Mode image omitted")]
+        if parser.omitted_image
+        else [],
     )

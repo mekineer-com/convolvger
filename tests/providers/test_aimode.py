@@ -99,6 +99,8 @@ def test_browser_failures(monkeypatch: pytest.MonkeyPatch, reason: str) -> None:
     result = CliRunner().invoke(app, ["export", URL, "-o", "-"])
     assert result.exit_code == 1
     assert reason in result.stderr
+    if reason != "limit":
+        assert "--from-file" in result.stderr
     assert not result.stdout
 
 
@@ -164,6 +166,17 @@ def test_shared_thread_keeps_repeated_questions_but_not_search_ui() -> None:
     assert not any(message.citations for message in messages)
 
 
+def test_code_links_and_omitted_image() -> None:
+    html = """<div class="VndcI">Q</div><div class="mZJni">
+        <section>A</section><section>B</section><img alt="chart">
+        <pre>x = <a href="https://example.org/">y</a></pre></div>"""
+    result = build_registry().detect(URL).parse(RawSource(url=URL, content=html))
+    answer = result.conversation.messages[1]
+    assert answer.content == [TextBlock(text="A\n\nB"), CodeBlock(text="x = y")]
+    assert not answer.citations
+    assert [f.code for f in result.findings] == ["unmodelled_content_type"]
+
+
 def test_heading_prompt_and_preformatted_answer() -> None:
     html = """
         <h3 class="MheKwc">AI Mode response for "Example?"</h3>
@@ -194,6 +207,10 @@ def test_heading_prompt_and_preformatted_answer() -> None:
         ("<title>Google Search</title><main>Preview</main>", "rendered"),
         ('<div class="VndcI">Only a question</div>', "incomplete"),
         ('<div class="mZJni">Orphan answer</div>', "incomplete"),
+        (
+            '<div class="VndcI">Q</div><div class="mZJni">A<div class="VndcI">Q2</div></div>',
+            "incomplete",
+        ),
         ('<div class="VndcI">Q</div><div class="mZJni">Partial', "incomplete"),
         (
             '<div class="VndcI">Q</div><div class="mZJni"><button>Share</button></div>',

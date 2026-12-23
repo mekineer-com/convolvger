@@ -32,7 +32,9 @@ def render(url: str) -> RawSource:
 
     # Spool stdout so a large DOM cannot make subprocess buffer it all in RAM.
     with (
-        TemporaryDirectory(prefix="convolvger-aimode-") as profile,
+        TemporaryDirectory(
+            prefix="convolvger-aimode-", ignore_cleanup_errors=True
+        ) as profile,
         TemporaryFile() as dom,
     ):
         env = os.environ.copy()

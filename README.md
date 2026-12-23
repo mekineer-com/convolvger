@@ -292,21 +292,20 @@ marks as cited. A thread longer than twenty turns arrives in pages and only
 the first page is captured; when more exist, the archive says so. An image
 inside an answer is kept in the JSON and reported as unmodelled.
 
-**Google AI Mode (experimental).** Use the original short link, not the
-redirected Search URL. With `chromium` or `chromium-browser` on PATH,
-`inspect` and `export` render it once in a disposable headless profile.
-Chromium follows redirects and loads page resources. A challenge, empty
-page or unrecognized conversation stops the export.
+**Google AI Mode (experimental).** Use the original short link and the
+HTML saved after the answers appear. A direct request opens Chromium in
+a disposable profile and can return a CAPTCHA instead of the conversation.
 
 ```
-convolvger export https://share.google/aimode/ID -o -
 convolvger export https://share.google/aimode/ID --from-file rendered.html -o -
+convolvger export https://share.google/aimode/ID -o -
 ```
 
-The second command runs offline. Supply the rendered HTML after the answers
-appear (`document.documentElement.outerHTML`), not View Source. Both paths
+The first command runs offline. Supply the rendered HTML
+(`document.documentElement.outerHTML`), not View Source. Both paths
 extract recognized prompts, answer text, code and inline web links, not the
-full page. Only turns present in the DOM can be read. Markdown and JSON
+full page. Lists and tables are reduced to text, and only turns present
+in the DOM can be read. Markdown and JSON
 exports were checked against the visible text of a five-turn public share
 saved in Edge with a Spanish interface and English conversation.
 
