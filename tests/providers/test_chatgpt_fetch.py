@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from convolvger.core.errors import ConvolvgerError
+from convolvger.providers.chatgpt import ChatGPTProvider
 from convolvger.providers.chatgpt._fetch import (
     FetchError,
     ShareAccessDeniedError,
@@ -57,6 +58,69 @@ def test_url_is_recorded_without_normalisation() -> None:
         source = fetch(messy, client=client)
 
     assert source.url == messy
+
+
+@pytest.mark.parametrize(
+    ("link", "page"),
+    [
+        (
+            "https://chat.openai.com/share/demo-123/?utm_source=x#top",
+            "<title>Preview</title>",
+        ),
+        (
+            "https://chatgpt.com/share//demo-123",
+            '<script>streamController.enqueue("[]")</script>',
+        ),
+    ],
+)
+def test_preview_fetches_conversation_and_keeps_the_supplied_url(
+    link: str, page: str
+) -> None:
+    requests: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(str(request.url))
+        if len(requests) == 1:
+            return httpx.Response(200, html=page)
+        return httpx.Response(
+            200,
+            json={
+                "title": "Example",
+                "linear_conversation": [
+                    {
+                        "message": {
+                            "author": {"role": "user"},
+                            "weight": 1,
+                            "content": {"content_type": "text", "parts": ["Hello"]},
+                        }
+                    }
+                ],
+            },
+        )
+
+    provider = ChatGPTProvider()
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        source = provider.fetch(link, client=client)
+    assert requests == [link, "https://chatgpt.com/backend-api/share/demo-123"]
+    chat = provider.parse(source).conversation
+    assert chat.source_url == link
+    assert chat.title == "Example"
+    assert len(chat.messages) == 1
+
+
+def test_page_with_embedded_data_needs_only_one_request() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200, html='<script>streamController.enqueue("linear_conversation")</script>'
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        fetch(URL, client=client)
+    assert calls == 1
 
 
 def test_404_raises_share_not_found() -> None:

@@ -6,8 +6,10 @@ providers expose different failure behaviour. They subclass
 ``ConvolvgerError`` so callers can catch a single base type.
 """
 
+import re
 from datetime import UTC, datetime
 from importlib.metadata import version
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -44,7 +46,7 @@ def _build_client() -> httpx.Client:
 
 
 def fetch(url: str, *, client: httpx.Client | None = None) -> RawSource:
-    """Retrieve the raw HTML snapshot for a ChatGPT share URL.
+    """Retrieve the share page, or its public JSON if the page is a preview.
 
     ``client`` is injectable so tests can supply a mock transport. The
     URL is recorded exactly as supplied, without normalisation.
@@ -56,6 +58,22 @@ def fetch(url: str, *, client: httpx.Client | None = None) -> RawSource:
             response, body = _http.read(
                 active, "GET", url, too_large=FetchError, share_url=url
             )
+            # A successful share page can contain only a social preview.
+            share = re.fullmatch(r"/+share/+([a-zA-Z0-9_-]+)/*", urlsplit(url).path)
+            if (
+                share
+                and response.status_code == 200
+                and body.lstrip().startswith("<")
+                and "linear_conversation" not in body
+            ):
+                response, body = _http.read(
+                    active,
+                    "GET",
+                    f"https://chatgpt.com/backend-api/share/{share[1]}",
+                    headers={"Accept": "application/json"},
+                    too_large=FetchError,
+                    share_url=url,
+                )
         except httpx.TimeoutException as exc:
             raise TransientFetchError(f"Request timed out: {url}") from exc
         except httpx.HTTPError as exc:

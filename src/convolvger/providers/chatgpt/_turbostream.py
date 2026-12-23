@@ -45,15 +45,8 @@ def extract_payloads(html: str) -> list[str]:
     return [json.loads(f'"{match}"') for match in matches]
 
 
-def parse_stream(payloads: list[str]) -> tuple[list[Any], list[Finding]]:
-    """Split chunks into the leading flat array and any deferred lines."""
-    findings: list[Finding] = []
-    lines = [
-        line for payload in payloads for line in payload.split("\n") if line.strip()
-    ]
-    if not lines:
-        raise TurboStreamError("Turbo-stream payload is empty")
-
+def load_json(text: str, findings: list[Finding]) -> Any:
+    """Apply the same limits and number handling to both ChatGPT formats."""
     seen_constants: set[str] = set()
 
     def note_constant(token: str) -> None:
@@ -64,8 +57,20 @@ def parse_stream(payloads: list[str]) -> tuple[list[Any], list[Finding]]:
             finding("non_standard_json_constant", f"{token} stored as null")
         )
 
+    return jsonload.loads(text, parse_constant=note_constant)
+
+
+def parse_stream(payloads: list[str]) -> tuple[list[Any], list[Finding]]:
+    """Split chunks into the leading flat array and any deferred lines."""
+    findings: list[Finding] = []
+    lines = [
+        line for payload in payloads for line in payload.split("\n") if line.strip()
+    ]
+    if not lines:
+        raise TurboStreamError("Turbo-stream payload is empty")
+
     try:
-        flat = jsonload.loads(lines[0], parse_constant=note_constant)
+        flat = load_json(lines[0], findings)
     except json.JSONDecodeError as exc:
         raise TurboStreamError(
             f"Leading turbo-stream line is not JSON: {exc.msg}"

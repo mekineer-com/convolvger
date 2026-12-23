@@ -8,7 +8,7 @@ from convolvger.core.models import Conversation, Message, MessageRole
 from convolvger.core.results import ParseError, ParseResult
 from convolvger.core.source import RawSource
 from convolvger.providers.chatgpt._content import to_blocks
-from convolvger.providers.chatgpt._turbostream import decode_html
+from convolvger.providers.chatgpt._turbostream import decode_html, load_json
 
 PROVIDER = "chatgpt"
 PASSTHROUGH_KEYS = ("channel", "end_turn")
@@ -89,6 +89,9 @@ def _message(node: dict[str, Any], findings: list[Finding]) -> Message | None:
     if not isinstance(raw, dict):
         return None
 
+    for field in ("author", "metadata", "content"):
+        if raw.get(field) is not None and not isinstance(raw[field], dict):
+            raise ParseError(f"Invalid ChatGPT message {field}", findings)
     author = raw.get("author") or {}
     metadata = raw.get("metadata") or {}
     content = to_blocks(raw.get("content"), findings)
@@ -122,10 +125,16 @@ def _message(node: dict[str, Any], findings: list[Finding]) -> Message | None:
 
 def parse(source: RawSource) -> ParseResult:
     """Convert a fetched ChatGPT share snapshot into a Conversation."""
-    decoded = decode_html(source.content)
-    findings = list(decoded.findings)
-
-    payload = _share_payload(decoded.value, findings)
+    findings: list[Finding] = []
+    if source.content.lstrip().startswith("{"):
+        try:
+            payload = load_json(source.content, findings)
+        except ValueError as exc:
+            raise ParseError(f"Invalid ChatGPT share JSON: {exc}") from exc
+    else:
+        decoded = decode_html(source.content)
+        findings.extend(decoded.findings)
+        payload = _share_payload(decoded.value, findings)
     nodes = payload.get("linear_conversation")
     if not isinstance(nodes, list):
         raise ParseError("Snapshot has no linear_conversation", findings)

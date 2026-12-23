@@ -249,8 +249,9 @@ the archive drops nothing served, and never appears in the Markdown document.
 
 ## Provider notes
 
-**ChatGPT.** The share page carries the conversation inside it, encoded; it is
-decoded locally. Its thoughts and reasoning recaps are shown as reasoning.
+**ChatGPT.** If the share page shows only a preview, Convolvger requests the
+conversation separately from ChatGPT. Otherwise it reads the messages embedded
+in the page. Thoughts and reasoning recaps are shown as reasoning.
 
 **Claude.** Captured. Tool calls and their results are kept as such.
 
