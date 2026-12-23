@@ -1,7 +1,7 @@
 """URL recognition for Perplexity shared threads.
 
-Only ``/search/<id>`` links are recognised: the form of the one share
-measured. Its id was a UUID, but it is not validated -- the ChatGPT
+Both ``/search/<id>`` and ``/session/<id>`` use the same thread endpoint.
+The observed ids were UUIDs, but they are not validated -- the ChatGPT
 adapter learned that a stricter pattern risks refusing links that work,
 and the provider's own answer is the authority on whether an id exists.
 
@@ -60,7 +60,9 @@ THREAD_API = (
     "&supported_block_use_cases=background_agents"
 )
 
-CAPTURE = CaptureRule(hosts=PAGE_HOSTS, path=r"^/search/([^/?#]+)", api=THREAD_API)
+CAPTURE = CaptureRule(
+    hosts=PAGE_HOSTS, path=r"^/(?:search|session)/([^/?#]+)", api=THREAD_API
+)
 
 
 def is_share_url(url: str) -> bool:
@@ -76,7 +78,7 @@ def is_share_url(url: str) -> bool:
     if host not in SHARE_HOSTS:
         return False
     segments = [segment for segment in parts.path.split("/") if segment]
-    return len(segments) == 2 and segments[0] == "search"
+    return len(segments) == 2 and segments[0] in {"search", "session"}
 
 
 def share_id(url: str) -> str | None:

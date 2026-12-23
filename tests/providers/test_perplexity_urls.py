@@ -12,6 +12,7 @@ LINK = f"https://www.perplexity.ai/search/{SHARE_ID}"
     "url",
     [
         LINK,
+        f"https://www.perplexity.ai/session/{SHARE_ID}",
         f"https://perplexity.ai/search/{SHARE_ID}",
         f"{LINK}/",
         f"{LINK}?s=c",
@@ -44,9 +45,10 @@ def test_other_urls_are_not_share_links(url: str) -> None:
 def test_the_capture_rule_finds_the_id_on_the_page_it_was_measured_on() -> None:
     rule = _urls.CAPTURE
     assert rule.hosts == frozenset({"www.perplexity.ai"})
-    match = re.match(rule.path, f"/search/{SHARE_ID}")
-    assert match is not None
-    assert match.group(1) == SHARE_ID
+    for section in ("search", "session"):
+        match = re.match(rule.path, f"/{section}/{SHARE_ID}")
+        assert match is not None
+        assert match.group(1) == SHARE_ID
     assert re.match(rule.path, "/discover") is None
 
 
