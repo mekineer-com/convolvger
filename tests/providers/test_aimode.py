@@ -75,6 +75,34 @@ def test_redirected_share_preserves_table_cells_without_export_controls() -> Non
     assert chat.messages[1].citations[0].url == "https://example.org"
 
 
+def test_answer_headings_and_lists_ignore_empty_layout_items() -> None:
+    html = """<div class="VndcI"><div role="heading">Q</div></div>
+        <div class="mZJni"><div role="heading" aria-level="4">Options</div>
+        <ul><li></li><li><span>One</span></li><li><p>Two</p>
+          <ol start="3"><li>Nested</li><li>More</li></ol></li>
+          <li><span hidden>Placeholder</span></li></ul>
+        <h3>Next</h3><p>Done.</p></div>"""
+    result = build_registry().detect(URL).parse(RawSource(url=URL, content=html))
+    prompt, answer = result.conversation.messages
+    assert prompt.content == [TextBlock(text="Q")]
+    assert answer.content == [
+        TextBlock(
+            text="#### Options\n\n- One\n- Two\n  3. Nested\n  4. More\n\n### Next\n\nDone."
+        )
+    ]
+
+
+def test_code_block_does_not_join_two_steps() -> None:
+    html = """<div class="VndcI">Q</div><div class="mZJni">
+        <ol><li>Run<pre>one</pre>Now look</li><li>Review</li></ol></div>"""
+    result = build_registry().detect(URL).parse(RawSource(url=URL, content=html))
+    assert result.conversation.messages[1].content == [
+        TextBlock(text="1. Run"),
+        CodeBlock(text="one"),
+        TextBlock(text="Now look\n2. Review"),
+    ]
+
+
 def test_table_without_headers_keeps_first_row_as_data() -> None:
     html = """<div class="VndcI">Q</div><div class="mZJni">
         <table><tr><td>One</td></tr><tr><td>Two</td><td>Three</td></tr></table>

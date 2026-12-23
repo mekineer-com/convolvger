@@ -48,15 +48,10 @@ IGNORE = {
     "template",
     "textarea",
 }
-BLOCK = {
+HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+BLOCK = HEADINGS | {
     "div",
     "p",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
     "li",
     "section",
     "article",
@@ -145,6 +140,8 @@ class _Turns(HTMLParser):
         self.parts: list[str] = []
         self.rows: list[list[str]] = []
         self.cell_start = 0
+        self.lists: list[int | None] = []
+        self.items: dict[int, int] = {}
         self.sources = Sources(lambda url: (url, None))
         self.link: str | None = None
         self.omitted_image = False
@@ -231,7 +228,28 @@ class _Turns(HTMLParser):
                 self.rows.append([])  # No header: keep the first row as data.
             self.cell_start = len(self.parts)
         elif tag == "pre" and self.role == MessageRole.ASSISTANT and not self.rows:
+            # A code block flushes parts before the enclosing </li>.
+            for item in reversed(list(self.items)):
+                self._end_item(item)
             self._flush()
+        elif tag in {"ul", "ol"} and not self.rows:
+            start = a.get("start") or ""
+            number = int(start) if re.fullmatch(r"[0-9]{1,9}", start) else 1
+            self.lists.append(number if tag == "ol" else None)
+            if not self.items:
+                self.parts.append("\n\n")
+            elif self.parts and not self.parts[-1].endswith("\n"):
+                self.parts.append("\n")
+        elif tag == "li" and self.lists and not self.rows:
+            self.items[len(self.lists) - 1] = len(self.parts)
+        elif (
+            self.role == MessageRole.ASSISTANT
+            and not self.rows
+            and (tag in HEADINGS or a.get("role") == "heading")
+        ):
+            level = tag[1] if tag in HEADINGS else a.get("aria-level")
+            depth = int(level) if level in {"3", "4", "5", "6"} else 3
+            self.parts.append("\n\n" + "#" * depth + " ")
         elif tag in BLOCK:
             self.parts.append("\n")
         elif tag in {"th", "td"}:
@@ -251,9 +269,12 @@ class _Turns(HTMLParser):
         if self.skip is not None:
             return
         if self.root is not None:
-            self.parts.append(
-                data if "pre" in self.stack else re.sub(r"\s+", " ", data)
-            )
+            if "pre" not in self.stack:
+                data = re.sub(r"\s+", " ", data)
+                if not self.parts or self.parts[-1].endswith("\n"):
+                    data = data.lstrip()
+            if data:
+                self.parts.append(data)
         elif "our systems have detected unusual traffic" in data.lower():
             raise ParseError(CHALLENGE)
 
@@ -284,6 +305,11 @@ class _Turns(HTMLParser):
                 self.rows.clear()
             elif tag == "pre" and self.role == MessageRole.ASSISTANT and not self.rows:
                 self._flush(code=True)
+            elif tag == "li" and len(self.lists) - 1 in self.items and not self.rows:
+                self._end_item(len(self.lists) - 1)
+            elif tag in {"ul", "ol"} and self.lists and not self.rows:
+                self.lists.pop()
+                self.parts.append("\n")
             elif tag in BLOCK:
                 self.parts.append("\n")
             elif depth == self.group_depth:
@@ -295,6 +321,20 @@ class _Turns(HTMLParser):
                 self.group_links.pop(self.link, None)  # Already shown by the widget.
                 self.link = None
 
+    def _end_item(self, level: int) -> None:
+        start = self.items.pop(level)
+        body = "".join(self.parts[start:]).strip()
+        del self.parts[start:]
+        # Google inserts empty items before and after visible bullets.
+        if not body:
+            return
+        number = self.lists[level]
+        marker = "- " if number is None else f"{number}. "
+        if number is not None:
+            self.lists[level] = number + 1
+        body = body.replace("\n", "\n" + " " * len(marker))
+        self.parts.append(marker + body + "\n")
+
     def _flush(self, *, code: bool = False) -> None:
         text = "".join(self.parts)
         self.parts.clear()
@@ -302,7 +342,7 @@ class _Turns(HTMLParser):
             if text.strip():
                 self.blocks.append(CodeBlock(text=text))
             return
-        text = "\n".join(line.strip() for line in text.split("\n")).strip()
+        text = "\n".join(line.rstrip() for line in text.split("\n")).strip()
         if self.heading:
             match = re.fullmatch(
                 r'AI Mode response for ["\u201c](.+)["\u201d]', text, re.S
