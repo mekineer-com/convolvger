@@ -167,6 +167,33 @@ def test_a_clean_payload_reports_no_findings(minimal: object) -> None:
     assert _parse.parse(source(minimal)).findings == []
 
 
+def test_selected_multipart_answer_and_reversed_turns(minimal: object) -> None:
+    data = json.loads(json.dumps(minimal))
+    turns = data[0][1]
+    drafts = turns[0][3][0]
+    drafts[0][1] = ["First", "second"]
+    drafts.insert(0, ["discarded", ["Wrong draft"]])
+    turns.reverse()
+    messages = _parse.parse(source(data)).conversation.messages
+    assert text_of(messages[1]) == "First\nsecond"
+    assert messages[1].provider_metadata["response_content_id"] != "discarded"
+
+
+def test_missing_selection_does_not_show_a_different_draft(minimal: object) -> None:
+    data = json.loads(json.dumps(minimal))
+    data[0][1][0][3][3] = "missing"
+    with pytest.raises(ParseError, match="selected"):
+        _parse.parse(source(data))
+
+
+def test_omitted_answer_stays_beside_its_question(minimal: object) -> None:
+    data = json.loads(json.dumps(minimal))
+    data[0][1][0][3][0][0][1] = None
+    result = _parse.parse(source(data))
+    assert "omitted" in text_of(result.conversation.messages[1])
+    assert result.warned
+
+
 def test_a_turn_without_an_answer_is_recorded_not_dropped(minimal: object) -> None:
     payload = json.loads(json.dumps(minimal))
     payload[0][1][1][3][0][0][1][0] = ""

@@ -140,6 +140,21 @@ def test_missing_widget_annotations_are_reported_only_outside_code() -> None:
         )
 
 
+def test_genui_citation_uses_matching_webpage_references() -> None:
+    marker = '\ue200genui\ue202{"citation":{"ref":"turn1view0"}}\ue201'
+    ref = reference(
+        marker, marker, "grouped_webpages", items=[{"url": "https://example.org"}]
+    )
+    message = node(
+        author={"role": "assistant"},
+        content={"content_type": "text", "parts": [marker]},
+        metadata={"content_references": [ref]},
+    )
+    result = parse(snapshot({"linear_conversation": [message]}))
+    assert result.conversation.messages[0].citations[0].url == "https://example.org"
+    assert marker not in render_markdown(result.conversation)
+
+
 def test_missing_citation_target_is_reported_and_kept() -> None:
     marker = "\ue200cite\ue202turn1view0\ue201"
     ref = reference(marker, marker, "grouped_webpages", items=[])

@@ -67,7 +67,7 @@ def expand_widgets(
         kind = ref.get("type")
         if kind == "hidden" and marker == "\ue200memcite\ue201":
             return ""
-        if kind == "grouped_webpages" and match[1] == "cite":
+        if kind == "grouped_webpages" and match[1] in ("cite", "genui"):
             pages = _pages(ref.get("items"))
             if pages:
                 titles.update(pages)

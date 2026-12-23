@@ -82,7 +82,7 @@ def _request_body(conversation_id: str) -> str:
     return urlencode({"f.req": outer, "at": ""})
 
 
-def _is_empty(body: str) -> bool:
+def _is_empty(body: str, conversation_id: str) -> bool:
     """True when the endpoint answered 200 but carried no conversation.
 
     Measured: an unknown or malformed share id returns 200 with a
@@ -93,11 +93,14 @@ def _is_empty(body: str) -> bool:
         result = decode(body)
     except BatchExecuteError:
         return False
-    return all(
-        item.payload is None
-        for item in result.envelopes
-        if item.rpc_id == CONVERSATION_RPC
-    )
+    for item in result.envelopes:
+        if item.rpc_id != CONVERSATION_RPC or item.payload is None:
+            continue
+        match item.payload:
+            case [[_, _, _, str(key), *_], *_] if key != conversation_id:
+                raise FetchError("Gemini returned a different share ID")
+        return False
+    return True
 
 
 def _resolve(url: str, client: httpx.Client) -> str:
@@ -177,7 +180,7 @@ def fetch(url: str, *, client: httpx.Client | None = None) -> RawSource:
         if status != 200:
             raise FetchError(f"Unexpected status {status}: {url}")
 
-        if _is_empty(body):
+        if _is_empty(body, conversation_id):
             raise ShareNotFoundError(
                 f"Share not found (deleted, never existed, or made private): {url}"
             )

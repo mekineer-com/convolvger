@@ -90,6 +90,21 @@ def test_a_short_link_is_resolved_from_the_redirect() -> None:
     assert "09bcf760b07b" in sent
 
 
+def test_short_link_redirected_to_social_preview() -> None:
+    client, seen = recording_client(
+        location=CANONICAL.replace("/share/", "/social_preview/share/") + "?skid=x"
+    )
+    _fetch.fetch(SHORT, client=client)
+    assert "09bcf760b07b" in parse_qs(seen[-1].content.decode())["f.req"][0]
+
+
+def test_refuse_another_share_id_after_redirect() -> None:
+    body = ")]}'\n\n" + '[["wrb.fr","ujx1Bf","[[null,[],null,\\"different\\"]]"]]'
+    client, _ = recording_client(body=body)
+    with pytest.raises(_fetch.FetchError, match="share ID"):
+        _fetch.fetch(SHORT, client=client)
+
+
 def test_a_short_link_that_does_not_redirect_is_refused() -> None:
     client, _ = recording_client(location=None)
     with pytest.raises(_fetch.ShareNotFoundError, match="did not redirect"):

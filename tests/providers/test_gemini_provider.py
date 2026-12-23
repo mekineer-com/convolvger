@@ -12,7 +12,7 @@ from convolvger.providers.gemini import GeminiProvider
 from convolvger.providers.gemini import _fetch as gemini_fetch
 
 FIXTURE = Path(__file__).parent.parent / "fixtures" / "gemini" / "share-minimal.json"
-CANONICAL = "https://gemini.google.com/share/09bcf760b07b"
+CANONICAL = "https://gemini.google.com/share/0000000000ab"
 SHORT = "https://share.gemini.google/94ESiKYXbGiV"
 
 

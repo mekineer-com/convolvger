@@ -6,7 +6,7 @@ share response and confirmed against a reduced fixture built from it.
 
 A Gemini turn holds both sides of an exchange, so each one becomes two
 messages: the prompt at ``[2][0][0]`` and the answer at
-``[3][0][0][1][0]``. The answer is flat Markdown and was measured to be
+the selected draft in ``[3][0]``, identified by ``[3][3]``. The Markdown was
 complete -- every heading, bullet and table cell of the rendered reply
 appears in it. The parallel block tree at ``[3][12]`` supplies what the
 Markdown lacks: the source ids attached to spans of the answer. Only
@@ -111,7 +111,26 @@ def _messages(turn: Any, index: int, findings: list[Finding]) -> list[Message]:
     when = _timestamp(_at(turn, 4))
 
     prompt = _at(turn, 2, 0, 0)
-    answer = _at(turn, 3, 0, 0, 1, 0)
+    drafts, selected = _at(turn, 3, 0), _at(turn, 3, 3)
+    draft = _at(drafts, 0)
+    if isinstance(drafts, list) and drafts:
+        if selected:
+            draft = next((d for d in drafts if _at(d, 0) == selected), None)
+        if draft is None or (len(drafts) > 1 and not selected):
+            raise ParseError(f"Turn {index} has no matching selected answer", findings)
+    parts = _at(draft, 1)
+    answer = None
+    if isinstance(parts, list) and all(isinstance(part, str) for part in parts):
+        answer = "\n".join(parts)
+    elif draft and parts is None:
+        answer = "[Answer omitted by the Gemini share]"
+        findings.append(
+            finding(
+                "message_content_withheld",
+                f"turn {index} omitted its answer",
+                identifier,
+            )
+        )
 
     built: list[Message] = []
     if isinstance(prompt, str) and prompt:
@@ -126,13 +145,13 @@ def _messages(turn: Any, index: int, findings: list[Finding]) -> list[Message]:
         )
 
     metadata: dict[str, Any] = {}
-    content_id = _at(turn, 3, 0, 0, 0)
+    content_id = _at(draft, 0)
     if isinstance(content_id, str):
         metadata["response_content_id"] = content_id
     parent = _at(turn, 1)
     if parent is not None:
         metadata["parent"] = parent
-    citations = _at(turn, 3, 0, 0, 2, 1)
+    citations = _at(draft, 2, 1)
     if citations:
         metadata["citations"] = citations
     queries = _at(turn, 3, 1)
@@ -190,6 +209,8 @@ def parse(source: RawSource) -> ParseResult:
     if not isinstance(turns, list) or not turns:
         raise ParseError("Conversation payload carried no turns", findings=findings)
 
+    if all(_timestamp(_at(turn, 4)) is not None for turn in turns):
+        turns = sorted(turns, key=lambda turn: _at(turn, 4)[:2])
     messages: list[Message] = []
     for index, turn in enumerate(turns):
         messages.extend(_messages(turn, index, findings))

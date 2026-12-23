@@ -46,7 +46,10 @@ def _parts(url: str) -> tuple[str, list[str]] | None:
         return None
 
     host = host.rstrip(".").removeprefix("www.")
-    return host, [segment for segment in split.path.split("/") if segment]
+    path = split.path
+    if host == CANONICAL_HOST and path.startswith("/social_preview/share/"):
+        path = path.removeprefix("/social_preview")
+    return host, [segment for segment in path.split("/") if segment]
 
 
 def is_share_url(url: str) -> bool:
