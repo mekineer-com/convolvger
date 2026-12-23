@@ -8,14 +8,10 @@ A Gemini turn holds both sides of an exchange, so each one becomes two
 messages: the prompt at ``[2][0][0]`` and the answer at
 ``[3][0][0][1][0]``. The answer is flat Markdown and was measured to be
 complete -- every heading, bullet and table cell of the rendered reply
-appears in it -- so the parallel block tree at ``[3][12]``, which
-re-decomposes the same text for the web UI, is passed over without
-comment. Nothing is lost by ignoring a second copy.
-
-What is *not* in that Markdown is kept. Citations and the search
-queries the model issued exist only in the payload, so they are
-preserved in ``provider_metadata`` rather than dropped, pending a
-canonical shape for citations across providers.
+appears in it. The parallel block tree at ``[3][12]`` supplies what the
+Markdown lacks: the source ids attached to spans of the answer. Only
+the sources those spans name are listed. The citation rows and search
+queries are kept as before in ``provider_metadata``.
 
 Unlike a keyed snapshot, this cannot be lossless by construction: with
 no keys there is no "every field not mapped" to sweep up, so what is
@@ -23,11 +19,19 @@ preserved is enumerated by hand and this docstring is the record of
 what was looked at. A position not named here is not modelled.
 """
 
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
+from convolvger.core.citations import Sources
 from convolvger.core.findings import Finding, collapse, finding
-from convolvger.core.models import Conversation, Message, MessageRole, TextBlock
+from convolvger.core.models import (
+    Citation,
+    Conversation,
+    Message,
+    MessageRole,
+    TextBlock,
+)
 from convolvger.core.results import ParseError, ParseResult
 from convolvger.core.source import RawSource
 from convolvger.providers.gemini._batchexecute import BatchExecuteError, decode
@@ -55,6 +59,50 @@ def _timestamp(value: Any) -> datetime | None:
     nanos = _at(value, 1)
     fraction = nanos / 1_000_000_000 if isinstance(nanos, int | float) else 0.0
     return datetime.fromtimestamp(seconds + fraction, tz=UTC)
+
+
+def _references(node: Any) -> Iterator[str]:
+    """Read source ids in answer order, including spans in nested list items."""
+    if not isinstance(node, list):
+        return
+    if isinstance(_at(node, 0), int) and isinstance(_at(node, 1), int):
+        refs = _at(node, 2, 3, 1)
+        if isinstance(refs, list):
+            yield from (ref for ref in refs if isinstance(ref, str))
+            return
+    for child in node:
+        yield from _references(child)
+
+
+def _cited(
+    rows: Any, tree: Any, findings: list[Finding], message_id: str | None
+) -> list[Citation]:
+    by_id = {}
+    for row in rows if isinstance(rows, list) else []:
+        ref = _at(row, 3)
+        if isinstance(ref, str):
+            by_id[ref] = _at(row, 2, 0)
+
+    # Different spans can name the same link under different ids. Keep
+    # the full URL: even two links to one page can highlight different text.
+    titles: dict[str, str] = {}
+    sources = Sources(lambda url: (url, titles.get(url)))
+    for ref in _references(tree):
+        page = by_id.get(ref)
+        url, title = _at(page, 0), _at(page, 1)
+        if not isinstance(url, str) or not url.startswith(("https://", "http://")):
+            findings.append(
+                finding(
+                    "unmodelled_content_type",
+                    "citation references no source with a web address",
+                    message_id,
+                )
+            )
+            continue
+        if isinstance(title, str) and title:
+            titles[url] = title
+        sources.number(url)
+    return sources.citations
 
 
 def _messages(turn: Any, index: int, findings: list[Finding]) -> list[Message]:
@@ -98,6 +146,7 @@ def _messages(turn: Any, index: int, findings: list[Finding]) -> list[Message]:
                 role=MessageRole.ASSISTANT,
                 timestamp=when,
                 content=[TextBlock(text=answer)],
+                citations=_cited(citations, _at(turn, 3, 12), findings, identifier),
                 provider_metadata=metadata,
             )
         )

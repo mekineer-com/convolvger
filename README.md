@@ -258,8 +258,10 @@ in the page. Thoughts and reasoning recaps are shown as reasoning.
 **Gemini.** The page is an application shell that loads its conversation
 separately; Convolvger asks for that data. The third link form,
 `share.gemini.google`, is a shortener whose token is not the conversation's
-id, so it costs one extra request to resolve. Citations and the searches the
-model ran are kept in the JSON. A deleted or unknown share answers with an
+id, so it costs one extra request to resolve. The answer is left as served
+and the sources its text spans cite are listed under it. Links to different
+passages on the same page stay distinct. The JSON keeps the citation data
+and the searches the model ran. A deleted or unknown share answers with an
 empty success rather than an error, and is reported as missing.
 
 **Grok.** Each citation marker becomes a number, and the page it links to is

@@ -8,6 +8,7 @@ from convolvger.core.models import Message, MessageRole, TextBlock
 from convolvger.core.results import ParseError
 from convolvger.core.source import RawSource
 from convolvger.providers.gemini import _parse
+from convolvger.renderers import render_markdown
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "gemini"
 LOCAL = Path(__file__).parent.parent / "fixtures" / "local" / "gemini"
@@ -76,6 +77,52 @@ def test_citations_are_preserved_rather_than_dropped(minimal: object) -> None:
     messages = _parse.parse(source(minimal)).conversation.messages
     assert len(messages[1].provider_metadata["citations"]) == 2
     assert len(messages[3].provider_metadata["citations"]) == 1
+    assert messages[1].citations == []  # No references in the reduced block tree.
+
+
+def test_only_sources_named_by_the_answer_are_listed(minimal: object) -> None:
+    payload = json.loads(json.dumps(minimal))
+    response = payload[0][1][0][3]
+    answer = response[0][0]
+    first = "https://example.com/page?q=1#:~:text=First"
+    second = "https://example.com/page?q=1#:~:text=Second"
+    rows = [
+        [["First"], [1], [["https://example.com/unused", "Unused"]], "sp_unused"],
+        [["Second"], [1], [[second, "Second"]], "sp_b"],
+        [["First"], [1], [[first, "First"]], "sp_a"],
+        [["Again"], [1], [[first, "First"]], "sp_again"],
+    ]
+    answer[1][0] = "First. Second. Again."
+    answer[2][1] = rows
+    spans = [
+        [0, 5, [None, None, None, [None, ["sp_a"]]]],
+        [7, 13, [None, None, None, [None, ["sp_b"]]]],
+        [15, 20, [None, None, None, [None, ["sp_again"]]]],
+    ]
+    response[12] = [[[[None, [None, 0, answer[1][0], spans]]]]]
+
+    conversation = _parse.parse(source(payload)).conversation
+    message = conversation.messages[1]
+    assert message.provider_metadata["citations"] == rows
+    assert text_of(message) == answer[1][0]
+    assert [c.url for c in message.citations] == [first, second]
+    assert (
+        f"**Sources**\n\n1. [First](<{first}>)\n2. [Second](<{second}>)"
+        in render_markdown(conversation)
+    )
+
+
+def test_a_reference_without_a_source_is_reported(minimal: object) -> None:
+    payload = json.loads(json.dumps(minimal))
+    response = payload[0][1][0][3]
+    response[12] = [[0, 5, [None, None, None, [None, ["sp_missing"]]]]]
+
+    result = _parse.parse(source(payload))
+    answer = result.conversation.messages[1]
+    assert answer.citations == []
+    assert [(f.code, f.message_id) for f in result.findings] == [
+        ("unmodelled_content_type", answer.id)
+    ]
 
 
 def test_a_turn_that_triggered_no_search_has_no_citations(minimal: object) -> None:

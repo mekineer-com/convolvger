@@ -20,8 +20,7 @@ and search queries is checked too. Counts are not pinned: how many
 sources a search returns is Google's choice, not a format. What is
 pinned is where the fields sit in each citation -- the URL and title of
 its source, the span of the answer it supports, and the source id the
-block tree references -- since a rule about which citations contributed
-to an answer would rely on exactly those.
+block tree references -- and that those references still resolve.
 """
 
 import re
@@ -104,6 +103,7 @@ def test_a_searching_turn_still_yields_citations(live: ParseResult) -> None:
         citations = answers[index].provider_metadata.get("citations")
         assert isinstance(citations, list)
         assert citations
+        assert answers[index].citations
         for citation in citations:
             url = _at(citation, 2, 0, 0)
             title = _at(citation, 2, 0, 1)
@@ -132,5 +132,6 @@ def test_a_turn_without_a_search_still_carries_neither(live: ParseResult) -> Non
     """Measured: such a turn serves None for both, so neither is kept."""
     answers = live.conversation.messages[1::2]
     for index in UNSEARCHED:
+        assert not answers[index].citations
         assert "citations" not in answers[index].provider_metadata
         assert "search_queries" not in answers[index].provider_metadata
