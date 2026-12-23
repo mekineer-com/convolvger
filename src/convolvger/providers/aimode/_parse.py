@@ -114,6 +114,7 @@ class _Turns(HTMLParser):
             or re.search(r"(?:^|;)\s*display\s*:\s*none\b", a.get("style") or "", re.I)
             or a.get("aria-hidden") == "true"
             or a.get("role") == "button"
+            or (a.get("id") or "").startswith("table-export-desc-aim-table-")
             or a.get("data-xid") == "aim-aside-initial-corroboration-container"
             or (tag in {"h2", "span"} and "iMqumd" in classes)
             or classes & {"N6Axvb", "L6HOGc", "kwdzO"}

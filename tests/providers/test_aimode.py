@@ -14,6 +14,7 @@ from convolvger.providers.aimode import provider as aimode
 from convolvger.providers.default import build_registry
 
 URL = "https://share.google/aimode/Example123"
+CAPTURE = "https://www.google.com/search?smstk=Example_1%3D&smstidx=0&udm=50"
 PAGE = Path(__file__).parents[1] / "fixtures" / "aimode" / "share-minimal.html"
 
 
@@ -31,6 +32,11 @@ PAGE = Path(__file__).parents[1] / "fixtures" / "aimode" / "share-minimal.html"
         URL + "?next=https://example.org",
         URL + "#fragment",
         "https://www.google.com/search?udm=50&q=owls",
+        CAPTURE.replace("www.google.com", "www.google.com.example"),
+        CAPTURE.replace("smstk=Example_1%3D", "smstk="),
+        CAPTURE.replace("smstidx=0", "smstidx=-1"),
+        CAPTURE.replace("udm=50", "udm=2"),
+        CAPTURE + "&q=unrelated",
     ],
 )
 def test_only_ai_mode_shares_are_claimed(url: str) -> None:
@@ -38,6 +44,21 @@ def test_only_ai_mode_shares_are_claimed(url: str) -> None:
         build_registry().detect(url)
     with pytest.raises(ConvolvgerError, match="Not a Google AI Mode"):
         build_registry().get("aimode").fetch(url)
+
+
+def test_redirected_share_excludes_the_table_export_label_only() -> None:
+    html = """<div class="VndcI">Compare?</div><div data-xid="VpUvz">
+      <p>Results</p><table><tr><td>One</td></tr></table>
+      <span id="table-export-desc-aim-table-0-0">Results</span>
+      <span>More</span></div>"""
+    chat = (
+        build_registry()
+        .detect(CAPTURE)
+        .parse(RawSource(url=CAPTURE, content=html))
+        .conversation
+    )
+    assert chat.source_url == CAPTURE
+    assert chat.messages[1].content == [TextBlock(text="Results\n\nOne\nMore")]
 
 
 @pytest.mark.parametrize("command", ["export", "inspect"])

@@ -19,17 +19,19 @@ SHARE = "https://claude.ai/share/00000000-0000-0000-0000-000000000000"
 SNAPSHOT = Path(__file__).parent.parent / "fixtures" / "claude" / "share-minimal.json"
 
 
-def _post_when_ready() -> threading.Thread:
+def _post_when_ready(
+    url: str = SHARE, snapshot: Path = SNAPSHOT, origin: str = "https://claude.ai"
+) -> threading.Thread:
     """Play the bookmarklet: post the snapshot once the CLI is listening."""
 
     def run() -> None:
         body = json.dumps(
-            {"url": SHARE, "content": SNAPSHOT.read_text(encoding="utf-8")}
+            {"url": url, "content": snapshot.read_text(encoding="utf-8")}
         ).encode()
         request = urllib.request.Request(
             f"http://127.0.0.1:{PORT}/",
             data=body,
-            headers={"Content-Type": "application/json", "Origin": "https://claude.ai"},
+            headers={"Content-Type": "application/json", "Origin": origin},
             method="POST",
         )
         for _ in range(60):
@@ -59,6 +61,18 @@ def test_a_captured_snapshot_is_exported_without_a_url_argument(tmp_path: Path) 
     body = written.read_text(encoding="utf-8")
     assert "Provider: claude" in body
     assert "A minimal shared conversation" in body
+
+
+def test_google_capture_uses_the_origin_after_the_redirect() -> None:
+    url = "https://www.google.com/search?smstk=Example%3D&smstidx=1&udm=50"
+    snapshot = SNAPSHOT.parent.parent / "aimode" / "share-minimal.html"
+    poster = _post_when_ready(url, snapshot, "https://www.google.com")
+    result = runner.invoke(app, ["export", "--capture", "--port", str(PORT), "-o", "-"])
+    poster.join(timeout=5)
+    assert result.exit_code == 0, result.output
+    assert url in result.stdout
+    assert "Mice & insects" in result.stdout
+    assert "At dusk." in result.stdout
 
 
 def test_a_captured_snapshot_can_be_inspected(tmp_path: Path) -> None:

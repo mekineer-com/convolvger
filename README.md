@@ -33,12 +33,11 @@ on your machine and needs no account.
 | Kimi | fetched | `https://www.kimi.ai/share/ID` (also `www.kimi.com`, `kimi.moonshot.cn`) |
 | Qwen | fetched | `https://chat.qwen.ai/s/ID` (also `chat.qwenlm.ai`) |
 | Perplexity | captured in your browser | `https://www.perplexity.ai/search/ID` |
-| Google AI Mode (experimental) | configured browser helper or saved HTML | `https://share.google/aimode/ID` |
+| Google AI Mode (experimental) | captured in your browser | `https://share.google/aimode/ID` |
 
 *Fetched* means Convolvger asks for the conversation itself, as the share page
-does, with no cookie or account. *Captured* means the provider refuses programs
-that are not browsers, so Convolvger waits for your browser to hand the
-conversation over instead of pretending to be one: see
+does, with no cookie or account. *Captured* means you open the share
+in your browser and send the conversation to Convolvger: see
 [Capturing from your browser](#capturing-from-your-browser).
 
 ## Install
@@ -164,11 +163,8 @@ version can read.
 
 ## Capturing from your browser
 
-Claude and Perplexity put their conversation data behind a bot wall: asked by
-a program, the page and the data behind it answer with a refusal or a
-challenge, whatever headers are sent. Convolvger does not impersonate a
-browser to get past that. It waits for yours, which the provider already
-lets in.
+For Claude, Perplexity and Google AI Mode, use the browser on the same
+computer as Convolvger. No extension is needed.
 
 One-time setup:
 
@@ -183,10 +179,12 @@ how to save it. Then, for each conversation:
 convolvger export --capture
 ```
 
-Open the share page and click the bookmark. The bookmarklet asks the provider
-for the same data the page itself loads, using your own browser session, and
-hands it to the waiting command. No link is typed: it arrives with the
-conversation, from the page you clicked. `--capture` works with `inspect` too.
+Leave the command running. Open the share link, wait for the answers to
+appear and click the bookmark.
+If the browser asks for local network access, allow it to reach the waiting
+command on your computer. The bookmark sends the link and the conversation.
+`--capture` works with `inspect` too. If you saved the bookmark before AI Mode
+support was added, replace its address with the new one.
 
 Capturing Claude was verified in Chrome, Edge and Firefox, and capturing
 Perplexity in Chrome. The bookmarklet works in any browser that runs
@@ -223,7 +221,7 @@ in full in the JSON.
 - **Reasoning** that a provider shows beside an answer (ChatGPT, Kimi, Qwen)
   appears as a labelled quote, apart from the answer, so the two are never
   mistaken for each other.
-- **Citations** from Grok, DeepSeek, Kimi, Qwen and Perplexity appear in the
+- **Citations** from Grok, DeepSeek, Kimi, Qwen, Perplexity and Google AI Mode appear in the
   text as `[1]`, `[2]`, numbered in the order the answer first cites each
   source, and a **Sources** list under the answer links each one by its title.
   Only cited sources are listed: in the real shares measured, about a third of
@@ -291,11 +289,25 @@ marks as cited. A thread longer than twenty turns arrives in pages and only
 the first page is captured; when more exist, the archive says so. An image
 inside an answer is kept in the JSON and reported as unmodelled.
 
-**Google AI Mode (experimental).** Google loads the answers with JavaScript.
-To export directly from a share link, configure an executable at
-`~/.config/convolvger/aimode`. It receives the original link as its only
-argument and must write the complete rendered HTML to standard output.
-For offline imports, `--from-file` skips the helper.
+**Google AI Mode (experimental).** The [bookmarklet](#capturing-from-your-browser)
+reads the questions and answers from the rendered page. Google redirects
+short links to Search. The archive keeps the shared thread's Google address
+without the question text or tracking parameters. The questions themselves
+are in the conversation.
+
+**Optional automation.** From a source checkout with Firefox and
+[Agent Browse](https://github.com/sankalpmukim/browse-for-firefox) installed,
+you can open shares in temporary background tabs:
+
+```sh
+mkdir -p ~/.config/convolvger
+ln -s "$PWD/examples/aimode-firefox.mjs" ~/.config/convolvger/aimode
+convolvger export https://share.google/aimode/ID
+```
+
+Other browser helpers can use that same path. The executable receives
+the share link as its only argument and writes the rendered conversation
+HTML to standard output. `--from-file` skips the helper.
 
 If you saved the `/async/folwr` response
 from the browser's Network panel, pass that HTML directly to `--from-file`.
@@ -307,7 +319,7 @@ until all the answers are visible. In developer tools, right-click the
 the copied text as `rendered.html`. View Source shows the initial page,
 which may lack the conversation.
 
-Pass the original short link, not the address after redirects. Convolvger
+For saved HTML, pass the original short link. Convolvger
 uses it to select the provider and record the source.
 
 ```

@@ -14,10 +14,15 @@ from convolvger.providers import _http
 from convolvger.providers.aimode import _parse
 from convolvger.providers.base import FetchUnsupportedError
 
-SHARE = re.compile(r"https://share\.google/aimode/[A-Za-z0-9_-]+/?")
+SHARE = re.compile(
+    r"https://share\.google/aimode/[A-Za-z0-9_-]+/?"
+    r"|https://www\.google\.com/search\?smstk=(?:[A-Za-z0-9_-]|%2[BF])+(?:%3D){0,2}"
+    r"&smstidx=[0-9]+&udm=50"
+)
 RENDERER = Path.home() / ".config/convolvger/aimode"
 FALLBACK = (
-    "Save the rendered page in your browser and retry with --from-file rendered.html."
+    "Use 'convolvger export --capture' with the bookmarklet, or save the rendered page "
+    "in your browser and retry with --from-file rendered.html."
 )
 
 
