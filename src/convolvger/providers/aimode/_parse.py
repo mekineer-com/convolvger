@@ -1,4 +1,4 @@
-"""Read only AI Mode turn contents from a serialized browser DOM."""
+"""Read AI Mode turns from a rendered page or the original answer response."""
 
 import re
 from html.parser import HTMLParser
@@ -81,6 +81,8 @@ class _Turns(HTMLParser):
         self.stack: list[str] = []
         self.skip: int | None = None
         self.root: int | None = None
+        self.container: str | None = None
+        self.pending: str | None = None
         self.role = MessageRole.USER
         self.heading = False
         self.blocks: list[ContentBlock] = []
@@ -127,8 +129,26 @@ class _Turns(HTMLParser):
             or (answer and self.role == MessageRole.USER)
         ):
             raise ParseError(INCOMPLETE)
+        heading = tag == "h3" and bool(classes & {"MheKwc", "iMqumd"})
+        # Before rendering, Google sends an empty answer followed by fragments
+        # addressed to its container. Other containers hold sidebar content.
+        if self.pending and self.root is None:
+            if (
+                a.get("data-sn-op") == "2"
+                and a.get("data-target-container-id") == self.pending
+            ):
+                self.root = len(self.stack)
+                return
+            if prompt or answer or heading:
+                self._finish()
+        if (
+            self.role == MessageRole.ASSISTANT
+            and self.root == len(self.stack) - 1
+            and (container := a.get("data-container-id"))
+        ):
+            self.container = container
         # Some turns only name the prompt in the accessible answer heading.
-        if tag == "h3" and classes & {"MheKwc", "iMqumd"}:
+        if heading:
             if self.root is not None or len(self.messages) % 2:
                 self.skip = len(self.stack)
                 return
@@ -179,7 +199,14 @@ class _Turns(HTMLParser):
             if depth == self.skip:
                 self.skip = None
         elif self.root == depth:
-            self._finish()
+            if self.pending:
+                self.parts.append("\n")
+                self.root = None
+            elif self.container and not self.blocks and not "".join(self.parts).strip():
+                self.pending = self.container
+                self.root = None
+            else:
+                self._finish()
         elif self.root is not None:
             if tag == "pre" and self.role == MessageRole.ASSISTANT:
                 self._flush(code=True)
@@ -208,6 +235,7 @@ class _Turns(HTMLParser):
     def _finish(self) -> None:
         self._flush()
         self.root = None
+        self.container = self.pending = None
         if self.heading:
             self.heading = False
             if not self.blocks:
@@ -228,6 +256,10 @@ def parse(source: RawSource) -> ParseResult:
     parser = _Turns()
     parser.feed(source.content)
     parser.close()
+    if parser.pending:
+        if parser.stack:
+            raise ParseError(INCOMPLETE)
+        parser._finish()
     if parser.root is not None or len(parser.messages) % 2:
         raise ParseError(INCOMPLETE)
     if not parser.messages:

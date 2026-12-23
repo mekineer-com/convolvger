@@ -292,7 +292,11 @@ marks as cited. A thread longer than twenty turns arrives in pages and only
 the first page is captured; when more exist, the archive says so. An image
 inside an answer is kept in the JSON and reported as unmodelled.
 
-**Google AI Mode (experimental).** Open the share in your browser and wait
+**Google AI Mode (experimental).** If you saved the `/async/folwr` response
+from the browser's Network panel, pass that HTML directly to `--from-file`.
+The converter assembles the answers without running JavaScript.
+
+Otherwise, open the share in your browser and wait
 until all the answers are visible. In developer tools, right-click the
 `<html>` element in the Elements panel, choose **Copy outerHTML**, and save
 the copied text as `rendered.html`. View Source shows the initial page,

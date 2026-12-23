@@ -105,6 +105,38 @@ def test_shared_thread_keeps_repeated_questions_but_not_search_ui() -> None:
     assert not any(message.citations for message in messages)
 
 
+def test_answer_response_reassembles_only_the_matching_fragments() -> None:
+    html = """
+        <div class="VndcI">When?</div>
+        <div data-xid="VpUvz"><div data-container-id="5"></div></div>
+        <div data-sn-op="2" data-target-container-id="5"><p>At dawn.</p></div>
+        <div data-sn-op="2" data-target-container-id="14">Sidebar</div>
+        <div data-sn-op="2" data-target-container-id="5"><p>At dusk.</p></div>
+        <div class="VndcI">When?</div>
+        <div data-xid="VpUvz"><div data-container-id="8"></div></div>
+        <div data-sn-op="2" data-target-container-id="8">At noon.</div>"""
+    messages = (
+        build_registry()
+        .detect(URL)
+        .parse(RawSource(url=URL, content=html))
+        .conversation.messages
+    )
+    assert [message.content for message in messages] == [
+        [TextBlock(text="When?")],
+        [TextBlock(text="At dawn.\n\nAt dusk.")],
+        [TextBlock(text="When?")],
+        [TextBlock(text="At noon.")],
+    ]
+    for truncated in (
+        "<div>" + html.split('data-target-container-id="14"')[0],
+        html.split('data-container-id="8"></div>')[0],
+        html.rsplit("<div ", 1)[0],
+        html[:-6],
+    ):
+        with pytest.raises(ParseError, match="incomplete"):
+            build_registry().detect(URL).parse(RawSource(url=URL, content=truncated))
+
+
 def test_code_links_and_omitted_image() -> None:
     html = """<div class="VndcI">Q</div><div class="mZJni">
         <section>A</section><section>B</section><img alt="chart">
