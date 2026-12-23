@@ -10,8 +10,9 @@ the selected draft in ``[3][0]``, identified by ``[3][3]``. The Markdown was
 complete -- every heading, bullet and table cell of the rendered reply
 appears in it. The parallel block tree at ``[3][12]`` supplies what the
 Markdown lacks: the source ids attached to spans of the answer. Only
-the sources those spans name are listed. The citation rows and search
-queries are kept as before in ``provider_metadata``.
+the sources those spans name are listed. Citation rows locate the claims
+in the flat Markdown. The original answer parts, when marked, are kept
+with the rows and search queries in ``provider_metadata``.
 
 Unlike a keyed snapshot, this cannot be lossless by construction: with
 no keys there is no "every field not mapped" to sweep up, so what is
@@ -23,7 +24,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
-from convolvger.core.citations import Sources
+from convolvger.core.citations import Sources, code_spans
 from convolvger.core.findings import Finding, collapse, finding
 from convolvger.core.models import (
     Citation,
@@ -74,21 +75,69 @@ def _references(node: Any) -> Iterator[str]:
         yield from _references(child)
 
 
+def _marked(answer: str, claims: list[tuple[Any, str]]) -> str:
+    """Require the quote and both ranges to identify the same occurrence."""
+    if not claims:
+        return answer
+    markdown = answer.encode()
+    by_end: dict[int, list[tuple[str, int, int, str]]] = {}
+    for claim, marker in claims:
+        quote = _at(claim, 0)
+        match _at(claim, 3):
+            case [[start, end], [low, high]] if (
+                isinstance(quote, str)
+                and quote.strip()
+                and all(type(i) is int for i in (start, end, low, high))
+                and 0 <= start < end <= len(markdown)
+                and markdown[start:end] == quote.encode()
+            ):
+                by_end.setdefault(end, []).append((quote, low, high, marker))
+
+    # Exact UTF-8 matches give safe boundaries to decode in one pass.
+    # Include the final line ending so EOF stays inside block code.
+    code = sorted(code_spans(answer + "\n"), reverse=True)
+    parts = []
+    position = chars = units = 0
+    for end, group in sorted(by_end.items()):
+        piece = markdown[position:end].decode()
+        parts.append(piece)
+        position = end
+        chars += len(piece)
+        units += len(piece.encode("utf-16-le")) // 2
+        while code and code[-1][1] <= chars:
+            code.pop()
+        if code and code[-1][0] < chars:
+            continue
+        # The measured share cannot distinguish code points from UTF-16
+        # units. Neither interpretation can override the byte range.
+        markers = [
+            marker
+            for quote, low, high, marker in group
+            if (low, high) == (chars - len(quote), chars)
+            or (low, high) == (units - len(quote.encode("utf-16-le")) // 2, units)
+        ]
+        parts.extend(dict.fromkeys(markers))
+    parts.append(answer[chars:])
+    return "".join(parts)
+
+
 def _cited(
-    rows: Any, tree: Any, findings: list[Finding], message_id: str | None
-) -> list[Citation]:
+    answer: str, rows: Any, tree: Any, findings: list[Finding], message_id: str | None
+) -> tuple[str, list[Citation]]:
     by_id = {}
     for row in rows if isinstance(rows, list) else []:
         ref = _at(row, 3)
         if isinstance(ref, str):
-            by_id[ref] = _at(row, 2, 0)
+            by_id[ref] = row
 
     # Different spans can name the same link under different ids. Keep
     # the full URL: even two links to one page can highlight different text.
     titles: dict[str, str] = {}
     sources = Sources(lambda url: (url, titles.get(url)))
+    claims = []
     for ref in _references(tree):
-        page = by_id.get(ref)
+        row = by_id.get(ref)
+        page = _at(row, 2, 0)
         url, title = _at(page, 0), _at(page, 1)
         if not isinstance(url, str) or not url.startswith(("https://", "http://")):
             findings.append(
@@ -101,8 +150,8 @@ def _cited(
             continue
         if isinstance(title, str) and title:
             titles[url] = title
-        sources.number(url)
-    return sources.citations
+        claims.append((_at(row, 0), sources.marker(url)))
+    return _marked(answer, claims), sources.citations
 
 
 def _messages(turn: Any, index: int, findings: list[Finding]) -> list[Message]:
@@ -159,13 +208,18 @@ def _messages(turn: Any, index: int, findings: list[Finding]) -> list[Message]:
         metadata["search_queries"] = [query[0] for query in queries if _at(query, 0)]
 
     if isinstance(answer, str) and answer:
+        visible, cited = _cited(
+            answer, citations, _at(turn, 3, 12), findings, identifier
+        )
+        if visible != answer:
+            metadata["answer_parts"] = parts
         built.append(
             Message(
                 id=identifier,
                 role=MessageRole.ASSISTANT,
                 timestamp=when,
-                content=[TextBlock(text=answer)],
-                citations=_cited(citations, _at(turn, 3, 12), findings, identifier),
+                content=[TextBlock(text=visible)],
+                citations=cited,
                 provider_metadata=metadata,
             )
         )

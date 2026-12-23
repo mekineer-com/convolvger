@@ -112,6 +112,69 @@ def test_only_sources_named_by_the_answer_are_listed(minimal: object) -> None:
     )
 
 
+@pytest.mark.parametrize("extra_unit", [0, 1])
+def test_markers_follow_the_exact_markdown_claim(
+    minimal: object, extra_unit: int
+) -> None:
+    payload = json.loads(json.dumps(minimal))
+    response = payload[0][1][0][3]
+    draft = response[0][0]
+    claim = "**Caf\u00e9** uses `x`."
+    draft[1] = [f"\U0001f30d {claim} Same. Same."]
+    first = [claim, None, None, [[5, 24], [2 + extra_unit, 20 + extra_unit]]]
+    last = ["Same.", None, None, [[31, 36], [27 + extra_unit, 32 + extra_unit]]]
+    draft[2][1] = [
+        [last, [1], [["https://example.com/a"]], "again"],
+        [first, [1], [["https://example.com/b"]], "b"],
+        [first, [1], [["https://example.com/a"]], "a"],
+    ]
+    response[12] = [
+        [2, 14, [None, None, None, [None, ["a", "b", "a"]]]],
+        [21, 26, [None, None, None, [None, ["again"]]]],
+    ]
+
+    conversation = _parse.parse(source(payload)).conversation
+    message = conversation.messages[1]
+    expected = f"\U0001f30d {claim}[1][2] Same. Same.[1]"
+    assert text_of(message) == expected
+    assert expected in render_markdown(conversation)
+    assert message.provider_metadata["answer_parts"] == draft[1]
+    assert [c.url for c in message.citations] == [
+        "https://example.com/a",
+        "https://example.com/b",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "offsets"),
+    [
+        ("Same. Same.", [[0, 5], [6, 11]]),
+        ("Other", [[0, 5], [0, 5]]),
+        ("Same.", [[0, 5], [0, 99]]),
+        ("Same.", [[False, 5], [0, 5]]),
+        ("`Same.`", [[1, 6], [1, 6]]),
+        ("~~~\nSame.\n~~~", [[4, 9], [4, 9]]),
+        ("    Same.", [[4, 9], [4, 9]]),
+    ],
+)
+def test_unsafe_placements_keep_only_the_source(
+    minimal: object, text: str, offsets: list[list[int]]
+) -> None:
+    payload = json.loads(json.dumps(minimal))
+    response = payload[0][1][0][3]
+    draft = response[0][0]
+    draft[1] = [text]
+    draft[2][1] = [
+        [["Same.", None, None, offsets], [1], [["https://example.com"]], "a"]
+    ]
+    response[12] = [[0, 5, [None, None, None, [None, ["a"]]]]]
+
+    message = _parse.parse(source(payload)).conversation.messages[1]
+    assert text_of(message) == text
+    assert [c.url for c in message.citations] == ["https://example.com"]
+    assert "answer_parts" not in message.provider_metadata
+
+
 def test_a_reference_without_a_source_is_reported(minimal: object) -> None:
     payload = json.loads(json.dumps(minimal))
     response = payload[0][1][0][3]
@@ -240,7 +303,11 @@ def test_the_real_capture_parses_into_four_exchanges() -> None:
     messages = result.conversation.messages
     assert len(messages) == 8
     assert result.conversation.title == "Solar System Installation Guide Pakistan"
-    assert [len(text_of(message)) for message in messages] == [
+    served = [
+        "\n".join(message.provider_metadata.get("answer_parts", [text_of(message)]))
+        for message in messages
+    ]
+    assert [len(text) for text in served] == [
         311,
         4331,
         33,
