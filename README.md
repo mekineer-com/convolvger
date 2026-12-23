@@ -329,11 +329,13 @@ uses it to select the provider and record the source.
 convolvger export https://share.google/aimode/ID --from-file rendered.html -o -
 ```
 
-The import extracts recognized prompts, answer text, code and inline web
-links, not the full page. Lists and tables are reduced to text, and only
-turns present in the DOM can be read. Markdown and JSON exports were
-checked against the visible text of a five-turn public share saved in Edge
-with a Spanish interface and English conversation.
+Convolvger keeps tables in Markdown and numbers sources beside the claims
+they support. Lists and headings currently come through as plain paragraphs.
+
+If you get an `AI Mode source card unreadable` warning, try opening the
+share in Firefox and capturing it again. In our tests, Google supplied only
+redirects in the pages saved from Edge. The Firefox helper got the actual
+source links for the same conversation.
 
 **Reasoning, in general.** Reasoning is shown only in the shape measured in
 real shares; reasoning in any other shape is kept in the JSON and reported as a
