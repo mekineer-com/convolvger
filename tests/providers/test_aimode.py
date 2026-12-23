@@ -46,11 +46,16 @@ def test_only_ai_mode_shares_are_claimed(url: str) -> None:
         build_registry().get("aimode").fetch(url)
 
 
-def test_redirected_share_excludes_the_table_export_label_only() -> None:
+def test_redirected_share_preserves_table_cells_without_export_controls() -> None:
     html = """<div class="VndcI">Compare?</div><div data-xid="VpUvz">
-      <p>Results</p><table><tr><td>One</td></tr></table>
+      <p>Results</p><table><tbody>
+        <tr><th>Tool</th><th>OS</th><th>Notes</th></tr>
+        <tr><td><a href="https://example.org">One</a></td><td></td>
+          <td><div>Free | paid</div>Local<br>only</td></tr>
+        <tr><td>Two</td><td>Linux</td><td></td></tr>
+      </tbody></table>
       <span id="table-export-desc-aim-table-0-0">Results</span>
-      <span>More</span></div>"""
+      <button>Export to Sheets</button><span>More</span></div>"""
     chat = (
         build_registry()
         .detect(CAPTURE)
@@ -58,7 +63,29 @@ def test_redirected_share_excludes_the_table_export_label_only() -> None:
         .conversation
     )
     assert chat.source_url == CAPTURE
-    assert chat.messages[1].content == [TextBlock(text="Results\n\nOne\nMore")]
+    assert chat.messages[1].content == [
+        TextBlock(
+            text="Results\n\n"
+            "| Tool | OS | Notes |\n"
+            "| --- | --- | --- |\n"
+            "| One[1] |  | Free \\| paid Local only |\n"
+            "| Two | Linux |  |\n\nMore"
+        )
+    ]
+    assert chat.messages[1].citations[0].url == "https://example.org"
+
+
+def test_table_without_headers_keeps_first_row_as_data() -> None:
+    html = """<div class="VndcI">Q</div><div class="mZJni">
+        <table><tr><td>One</td></tr><tr><td>Two</td><td>Three</td></tr></table>
+        <table><tr><th>Next</th></tr><tr><td>Four</td></tr></table></div>"""
+    answer = build_registry().detect(URL).parse(RawSource(url=URL, content=html))
+    assert answer.conversation.messages[1].content == [
+        TextBlock(
+            text="|  |  |\n| --- | --- |\n| One |  |\n| Two | Three |\n\n"
+            "| Next |\n| --- |\n| Four |"
+        )
+    ]
 
 
 @pytest.mark.parametrize("command", ["export", "inspect"])

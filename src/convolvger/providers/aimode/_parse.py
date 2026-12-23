@@ -56,7 +56,6 @@ BLOCK = {
     "h5",
     "h6",
     "li",
-    "tr",
     "section",
     "article",
     "blockquote",
@@ -74,6 +73,19 @@ INCOMPLETE = (
 )
 
 
+def _table(rows: list[list[str]]) -> str:
+    # Markdown readers discard cells beyond the header's width.
+    width = max(map(len, rows), default=0)
+    if not width:
+        return ""
+    rows.insert(1, ["---"] * width)
+    lines = []
+    for row in rows:
+        row.extend([""] * (width - len(row)))
+        lines.append("| " + " | ".join(row) + " |")
+    return "\n\n" + "\n".join(lines) + "\n\n"
+
+
 class _Turns(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
@@ -87,6 +99,8 @@ class _Turns(HTMLParser):
         self.heading = False
         self.blocks: list[ContentBlock] = []
         self.parts: list[str] = []
+        self.rows: list[list[str]] = []
+        self.cell_start = 0
         self.sources = Sources(lambda url: (url, None))
         self.link: str | None = None
         self.omitted_image = False
@@ -166,7 +180,13 @@ class _Turns(HTMLParser):
             else:
                 return
             self.root = len(self.stack)
-        elif tag == "pre" and self.role == MessageRole.ASSISTANT:
+        elif tag == "tr" and self.stack.count("table") == 1:
+            self.rows.append([])
+        elif tag in {"th", "td"} and self.rows and self.stack.count("table") == 1:
+            if tag == "td" and self.rows == [[]]:
+                self.rows.append([])  # No header: keep the first row as data.
+            self.cell_start = len(self.parts)
+        elif tag == "pre" and self.role == MessageRole.ASSISTANT and not self.rows:
             self._flush()
         elif tag in BLOCK:
             self.parts.append("\n")
@@ -209,7 +229,14 @@ class _Turns(HTMLParser):
             else:
                 self._finish()
         elif self.root is not None:
-            if tag == "pre" and self.role == MessageRole.ASSISTANT:
+            if tag in {"th", "td"} and self.rows and self.stack.count("table") == 1:
+                cell = "".join(self.parts[self.cell_start :])
+                del self.parts[self.cell_start :]
+                self.rows[-1].append(" ".join(cell.split()).replace("|", r"\|"))
+            elif tag == "table" and "table" not in self.stack:
+                self.parts.append(_table(self.rows))
+                self.rows.clear()
+            elif tag == "pre" and self.role == MessageRole.ASSISTANT and not self.rows:
                 self._flush(code=True)
             elif tag in BLOCK:
                 self.parts.append("\n")
