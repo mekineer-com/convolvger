@@ -13,6 +13,7 @@ from convolvger.core.models import (
     ContentBlock,
     ReasoningBlock,
     TextBlock,
+    ToolResultBlock,
     UnknownBlock,
 )
 
@@ -24,12 +25,23 @@ whole thought is preserved verbatim rather than partially mapped.
 """
 
 
+def _transcript(part: Any) -> str | None:
+    if not isinstance(part, dict):
+        return None
+    text = part.get("transcript")
+    if part.get("content_type") == "audio_transcription":
+        text = text or part.get("text")
+    return text if isinstance(text, str) and text.strip() else None
+
+
 def _text_blocks(content: dict[str, Any]) -> list[ContentBlock]:
     blocks: list[ContentBlock] = []
     for part in content.get("parts") or []:
         if isinstance(part, str):
             if part:
                 blocks.append(TextBlock(text=part))
+        elif transcript := _transcript(part):
+            blocks.append(TextBlock(text=transcript))
         else:
             blocks.append(UnknownBlock(type="text_part", raw={"part": part}))
     return blocks
@@ -81,18 +93,34 @@ def _recap_blocks(content: dict[str, Any]) -> list[ContentBlock]:
 def to_blocks(
     content: dict[str, Any] | None,
     findings: list[Finding],
+    passthrough: dict[str, Any],
 ) -> list[ContentBlock]:
     """Convert one ChatGPT content payload into canonical blocks."""
     if not content:
         return []
 
     content_type = content.get("content_type")
+    parts = content.get("parts")
+    if (
+        content_type in ("text", "multimodal_text", None)
+        and isinstance(parts, list)
+        and any(_transcript(part) for part in parts)
+    ):
+        passthrough["content"] = content
+        blocks = _text_blocks(content)
+        if any(isinstance(block, UnknownBlock) for block in blocks):
+            findings.append(finding("unmodelled_content_type", "unrendered attachment"))
+        return blocks
     if content_type == "text" or (
         content_type is None and isinstance(content.get("parts"), list)
     ):
         return _text_blocks(content)
     if content_type == "code":
         return _code_blocks(content)
+    if content_type == "execution_output":
+        text = content.get("text")
+        if isinstance(text, str) and text:
+            return [ToolResultBlock(content=[CodeBlock(text=text)], raw=content)]
     if content_type == "thoughts":
         return _thought_blocks(content)
     if content_type == "reasoning_recap":

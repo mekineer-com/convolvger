@@ -12,7 +12,18 @@ from convolvger.providers.chatgpt._content import to_blocks
 
 def convert(content: dict[str, Any] | None) -> tuple[list[Any], list[Finding]]:
     findings: list[Finding] = []
-    return to_blocks(content, findings), findings
+    return to_blocks(content, findings, {}), findings
+
+
+def test_voice_text_does_not_displace_an_unrendered_attachment() -> None:
+    parts = [
+        {"content_type": "audio_transcription", "text": "Listen."},
+        {"asset_pointer": "file-2"},
+    ]
+    blocks, findings = convert({"content_type": "multimodal_text", "parts": parts})
+    assert blocks[0] == TextBlock(text="Listen.")
+    assert isinstance(blocks[1], UnknownBlock)
+    assert [item.code for item in findings] == ["unmodelled_content_type"]
 
 
 def test_text_becomes_a_text_block() -> None:

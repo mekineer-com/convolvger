@@ -102,7 +102,10 @@ def _message(node: dict[str, Any], findings: list[Finding]) -> Message | None:
             raise ParseError(f"Invalid ChatGPT message {field}", findings)
     author = raw.get("author") or {}
     metadata = raw.get("metadata") or {}
-    content = to_blocks(raw.get("content"), findings)
+    passthrough = {
+        key: raw[key] for key in PASSTHROUGH_KEYS if raw.get(key) is not None
+    }
+    content = to_blocks(raw.get("content"), findings, passthrough)
     if not content:
         content_type = (raw.get("content") or {}).get("content_type")
         withheld = raw.get("recipient") not in SCAFFOLDING_RECIPIENTS
@@ -113,9 +116,6 @@ def _message(node: dict[str, Any], findings: list[Finding]) -> Message | None:
                 raw.get("id"),
             )
         )
-    passthrough = {
-        key: raw[key] for key in PASSTHROUGH_KEYS if raw.get(key) is not None
-    }
     role = _role(author.get("role"), findings)
     citations: list[Citation] = []
     references = metadata.get("content_references")

@@ -116,6 +116,61 @@ def test_widgets_show_their_alternatives_and_all_cited_pages() -> None:
     assert archived["provider_metadata"]["content_references"] == refs
 
 
+def test_execution_output_is_literal_and_keeps_metadata() -> None:
+    output = "total: 42\n    [[1]]\n```"
+    content = {"content_type": "execution_output", "text": output, "extra": 17}
+    tool = node(author={"role": "tool"}, content=content, weight=1)
+    result = parse(snapshot({"linear_conversation": [tool]}))
+    document = render_markdown(result.conversation)
+    assert "**Tool result" in document and output in document
+    assert "Unrendered content" not in document
+    block = json.loads(render_json(result.conversation))["conversation"]["messages"][0][
+        "content"
+    ][0]
+    assert block["raw"]["extra"] == 17
+
+
+@pytest.mark.parametrize("kind", ["text", "multimodal_text"])
+def test_transcript_keeps_its_place_and_the_recording_metadata(kind: str) -> None:
+    voice = {"transcript": "Voice note.", "audio_id": "recording-3"}
+    content = {"content_type": kind, "parts": ["First.", voice, "Last."]}
+    question = node(author={"role": "user"}, content=content, weight=1)
+    result = parse(snapshot({"linear_conversation": [question]}))
+    document = render_markdown(result.conversation)
+    assert (
+        document.index("First.")
+        < document.index("Voice note.")
+        < document.index("Last.")
+    )
+    assert "recording-3" not in document
+    assert "recording-3" in render_json(result.conversation)
+
+
+def test_entity_without_annotations_uses_name_only_in_prose() -> None:
+    entity = '\ue200entity\ue202["book","Moby Dick","1851"]\ue201'
+    content = {"content_type": "text", "parts": [f"Read {entity}. Literal: `{entity}`"]}
+    answer = node(author={"role": "assistant"}, content=content, weight=1)
+    result = parse(snapshot({"linear_conversation": [answer]}))
+    assert f"Read Moby Dick. Literal: `{entity}`" in render_markdown(
+        result.conversation
+    )
+    assert result.conversation.messages[0].provider_metadata["content"] == content
+    assert not result.warned
+
+
+@pytest.mark.parametrize("payload", ["not JSON", '["book"]', '["book",null]'])
+def test_bad_entity_is_left_in_place_with_a_finding(payload: str) -> None:
+    marker = f"\ue200entity\ue202{payload}\ue201"
+    answer = node(
+        author={"role": "assistant"},
+        content={"content_type": "text", "parts": [marker]},
+        weight=1,
+    )
+    result = parse(snapshot({"linear_conversation": [answer]}))
+    assert marker in render_markdown(result.conversation)
+    assert any(f.code == "unmodelled_content_type" for f in result.findings)
+
+
 def test_question_sent_with_a_picture_survives_in_markdown() -> None:
     image = {"content_type": "image_asset_pointer", "asset_pointer": "file-1"}
     content = {"content_type": "multimodal_text", "parts": [image, "What is here?"]}
