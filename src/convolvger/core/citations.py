@@ -191,3 +191,19 @@ def lift(
     kept.append(text[position:])
     result.text = "".join(kept)
     return result
+
+
+def markdown_link(text: str, url: str) -> str:
+    """A Markdown link that neither its text nor its address can break.
+
+    The text escapes its brackets, and its backslashes so that one cannot
+    escape a bracket of the link itself. The address is written between angle
+    brackets, which allow spaces and parentheses; only the brackets
+    themselves and line breaks could end it early, so those are
+    percent-encoded, as a browser would send them.
+    """
+    safe = text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+    address = (
+        url.replace("<", "%3C").replace(">", "%3E").replace("\n", "%0A")
+    ).replace("\r", "%0D")
+    return f"[{safe}](<{address}>)"

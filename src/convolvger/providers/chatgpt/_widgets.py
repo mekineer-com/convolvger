@@ -3,7 +3,7 @@
 import re
 from typing import Any
 
-from convolvger.core.citations import Sources, code_spans
+from convolvger.core.citations import Sources, code_spans, markdown_link
 from convolvger.core.findings import Finding, finding
 from convolvger.core.models import Citation
 
@@ -34,7 +34,7 @@ def _pages(items: Any) -> dict[str, str | None]:
 def expand_widgets(
     text: str, references: list[Any], findings: list[Finding]
 ) -> tuple[str, list[Citation]]:
-    """Replace only the exact occurrence ChatGPT annotated, outside code."""
+    """Use exact annotations, or the link in a self-contained URL marker."""
     if "\ue200" not in text:
         return text, []
     by_start = {
@@ -56,6 +56,10 @@ def expand_widgets(
         if spans and spans[-1][0] <= match.start():
             return marker
         ref = by_start.get(match.start())
+        if not references and match[1] == "url":
+            fields = marker[1:-1].split("\ue202")
+            if len(fields) == 3 and fields[2].startswith(("https://", "http://")):
+                return markdown_link(fields[1] or fields[2], fields[2])
         if (
             not ref
             or ref.get("end_idx") != match.end()

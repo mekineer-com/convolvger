@@ -125,12 +125,18 @@ def _message(node: dict[str, Any], findings: list[Finding]) -> Message | None:
     if role is MessageRole.ASSISTANT:
         parts = [block.text for block in content if isinstance(block, TextBlock)]
         single = len(content) == 1 and len(parts) == 1
-        refs = references if single and isinstance(references, list) else []
-        original = "\n\n".join(parts)
-        text, citations = _widgets.expand_widgets(original, refs, findings)
-        if single and text != original:
-            passthrough["content"] = raw["content"]
-            content = [TextBlock(text=text)] if text else []
+        if single:
+            refs = references if isinstance(references, list) else []
+            text, citations = _widgets.expand_widgets(parts[0], refs, findings)
+            if text != parts[0]:
+                passthrough["content"] = raw["content"]
+                content = [TextBlock(text=text)] if text else []
+        elif any(_widgets.WIDGET.search(part) for part in parts):
+            findings.append(
+                finding(
+                    "unmodelled_content_type", "unresolved multipart ChatGPT widget"
+                )
+            )
 
     return Message(
         id=raw.get("id"),

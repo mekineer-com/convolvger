@@ -140,6 +140,19 @@ def test_missing_widget_annotations_are_reported_only_outside_code() -> None:
         )
 
 
+def test_inline_url_without_reference_and_payloadless_marker() -> None:
+    link = "\ue200url\ue202Acme [UK]\ue202https://example.org\ue201"
+    text = f"Before.\ue200memcite\ue201\n\nKeep this. See {link} and literal `{link}`."
+    message = node(
+        author={"role": "assistant"}, content={"content_type": "text", "parts": [text]}
+    )
+    result = parse(snapshot({"linear_conversation": [message]}))
+    doc = render_markdown(result.conversation)
+    assert r"Keep this. See [Acme \[UK\]](<https://example.org>)" in doc
+    assert f"`{link}`" in doc
+    assert result.warned
+
+
 def test_genui_citation_uses_matching_webpage_references() -> None:
     marker = '\ue200genui\ue202{"citation":{"ref":"turn1view0"}}\ue201'
     ref = reference(
