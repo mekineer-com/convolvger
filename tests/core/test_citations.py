@@ -49,6 +49,23 @@ def test_a_marker_inside_a_code_block_is_content(code: str) -> None:
     assert outcome.unresolved == []
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "1. Setup\n\n    See [[1]].",
+        "- Setup\n\n    - Nested [[1]].",
+        "1. ```bash\n   echo [[2]]\n   ```\n\nAfter [[1]].",
+        "> ```\n> [[2]]\n>```\n\nAfter [[1]].",
+        ">```\n> [[2]]\n> ```\n\nAfter [[1]].",
+        "> ```\n> [[2]]\n\nAfter [[1]].",
+        "```[[2]]``` and [[1]].",
+        "- Example\n\n      x = [[2]]\n\nOutside [[1]].",
+    ],
+)
+def test_citations_in_list_prose_and_after_code(text: str) -> None:
+    assert lift(text, MARKER, known).lifted == ["[[1]]"]
+
+
 def test_a_marker_inside_inline_code_is_content() -> None:
     outcome = lift("the list `[[1]]` is nested[[1]]", MARKER, known)
     assert outcome.text == "the list `[[1]]` is nested"

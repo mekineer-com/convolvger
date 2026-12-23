@@ -69,7 +69,8 @@ def test_widgets_show_their_alternatives_and_all_cited_pages() -> None:
                     "title": "Shop",
                     "url": "https://example.org",
                     "supporting_websites": [
-                        {"title": "Catalog", "url": "https://example.org/catalog"}
+                        {"title": "Catalog", "url": "https://example.org/catalog"},
+                        {"url": "https://example.org"},
                     ],
                 }
             ],
@@ -93,6 +94,30 @@ def test_widgets_show_their_alternatives_and_all_cited_pages() -> None:
     archived = json.loads(render_json(conversation))["conversation"]["messages"][0]
     assert archived["provider_metadata"]["content"] == content
     assert archived["provider_metadata"]["content_references"] == refs
+
+
+def test_question_sent_with_a_picture_survives_in_markdown() -> None:
+    image = {"content_type": "image_asset_pointer", "asset_pointer": "file-1"}
+    content = {"content_type": "multimodal_text", "parts": [image, "What is here?"]}
+    question = node(author={"role": "user"}, content=content)
+    result = parse(snapshot({"linear_conversation": [question]}))
+    assert "What is here?" in render_markdown(result.conversation)
+    assert "file-1" in render_json(result.conversation)
+    assert any(f.code == "unmodelled_content_type" for f in result.findings)
+
+
+def test_missing_widget_annotations_are_reported_only_outside_code() -> None:
+    marker = "\ue200filecite\ue202missing\ue201"
+    for text, count in [(f"`{marker}`", 0), (f"{marker} {marker}", 1)]:
+        answer = node(
+            author={"role": "assistant"},
+            content={"content_type": "text", "parts": [text]},
+        )
+        result = parse(snapshot({"linear_conversation": [answer]}))
+        assert text in render_markdown(result.conversation)
+        assert (
+            sum(f.code == "unmodelled_content_type" for f in result.findings) == count
+        )
 
 
 def test_missing_citation_target_is_reported_and_kept() -> None:

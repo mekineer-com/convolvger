@@ -7,9 +7,7 @@ from convolvger.core.citations import Sources, code_spans
 from convolvger.core.findings import Finding, finding
 from convolvger.core.models import Citation
 
-WIDGET = re.compile(
-    r"\ue200(?:(entity|image_group|url|cite)\ue202[^\ue200\ue201]+|memcite)\ue201"
-)
+WIDGET = re.compile(r"\ue200([^\ue200-\ue202]+)(?:\ue202[^\ue200\ue201]*)?\ue201")
 
 
 def _objects(value: Any) -> list[dict[str, Any]]:
@@ -24,8 +22,12 @@ def _pages(items: Any) -> dict[str, str | None]:
     for item in _objects(items):
         for page in [item, *_objects(item.get("supporting_websites"))]:
             url, title = page.get("url"), page.get("title")
-            if isinstance(url, str) and url.startswith(("https://", "http://")):
-                pages[url] = title if isinstance(title, str) else None
+            if not isinstance(url, str) or not url.startswith(("https://", "http://")):
+                continue
+            if isinstance(title, str) and title:
+                pages[url] = title
+            else:
+                pages.setdefault(url, None)
     return pages
 
 
@@ -44,18 +46,22 @@ def expand_widgets(
     titles: dict[str, str | None] = {}
     sources = Sources(lambda url: (url, titles[url]))
 
+    unresolved = False
+
     def replace(match: re.Match[str]) -> str:
+        nonlocal unresolved
         marker = match.group()
+        while spans and spans[-1][1] <= match.start():
+            spans.pop()
+        if spans and spans[-1][0] <= match.start():
+            return marker
         ref = by_start.get(match.start())
         if (
             not ref
             or ref.get("end_idx") != match.end()
             or ref.get("matched_text") != marker
         ):
-            return marker
-        while spans and spans[-1][1] <= match.start():
-            spans.pop()
-        if spans and spans[-1][0] <= match.start():
+            unresolved = True
             return marker
 
         kind = ref.get("type")
@@ -67,13 +73,15 @@ def expand_widgets(
                 titles.update(pages)
                 return "".join(sources.marker(url) for url in pages)
         elif kind not in ("entity", "image_group", "url") or kind != match[1]:
+            unresolved = True
             return marker
         alt = ref.get("alt")
         if isinstance(alt, str) and alt.strip():
             return alt
-        findings.append(
-            finding("unmodelled_content_type", f"unresolved ChatGPT {kind} widget")
-        )
+        unresolved = True
         return marker
 
-    return WIDGET.sub(replace, text), sources.citations
+    rendered = WIDGET.sub(replace, text)
+    if unresolved:
+        findings.append(finding("unmodelled_content_type", "unresolved ChatGPT widget"))
+    return rendered, sources.citations

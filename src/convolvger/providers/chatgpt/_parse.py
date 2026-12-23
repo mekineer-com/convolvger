@@ -118,15 +118,13 @@ def _message(node: dict[str, Any], findings: list[Finding]) -> Message | None:
     if references:
         passthrough["content_references"] = references
     # Reference offsets address one answer, not each part independently.
-    if (
-        role is MessageRole.ASSISTANT
-        and isinstance(references, list)
-        and references
-        and len(content) == 1
-        and isinstance(content[0], TextBlock)
-    ):
-        text, citations = _widgets.expand_widgets(content[0].text, references, findings)
-        if text != content[0].text:
+    if role is MessageRole.ASSISTANT:
+        parts = [block.text for block in content if isinstance(block, TextBlock)]
+        single = len(content) == 1 and len(parts) == 1
+        refs = references if single and isinstance(references, list) else []
+        original = "\n\n".join(parts)
+        text, citations = _widgets.expand_widgets(original, refs, findings)
+        if single and text != original:
             passthrough["content"] = raw["content"]
             content = [TextBlock(text=text)] if text else []
 

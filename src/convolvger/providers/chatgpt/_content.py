@@ -106,4 +106,11 @@ def to_blocks(
             f"{content_type} preserved verbatim",
         )
     )
-    return [UnknownBlock(type=str(content_type), raw=remainder)]
+    block = UnknownBlock(type=str(content_type), raw=remainder)
+    if content_type == "multimodal_text" and isinstance(content.get("parts"), list):
+        # Keep the complete mixed payload in JSON; its strings are the user's question.
+        return [
+            block,
+            *(TextBlock(text=p) for p in content["parts"] if isinstance(p, str) and p),
+        ]
+    return [block]
