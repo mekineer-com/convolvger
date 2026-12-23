@@ -218,17 +218,17 @@ in full in the JSON.
 - **Messages** appear under headings by role. Messages the provider hides from
   viewers and branches the conversation moved away from are left out by
   default, and each omission is reported in the header.
+- **ChatGPT widgets** appear as names, links and images when ChatGPT supplies
+  matching references. Grouped citations list supporting pages as well as
+  the lead page. The JSON keeps the original text and references.
 - **Reasoning** that a provider shows beside an answer (ChatGPT, Kimi, Qwen)
   appears as a labelled quote, apart from the answer, so the two are never
   mistaken for each other.
-- **Citations** from Grok, DeepSeek, Kimi, Qwen, Perplexity and Google AI Mode appear in the
-  text as `[1]`, `[2]`, numbered in the order the answer first cites each
-  source, and a **Sources** list under the answer links each one by its title.
-  Only cited sources are listed: in the real shares measured, about a third of
-  the search results an answer carried were cited. A citation that points at
-  nothing is left as written and reported, and nothing inside code is ever
-  taken for a citation. ChatGPT, Claude and Gemini citations are kept in the
-  JSON but not yet listed.
+- **Citations** appear in a **Sources** list under the answer when Convolvger
+  can match them to links. Sources are numbered in order of first citation.
+  Inline markers such as `[1]` appear where the provider marks the text.
+  A search result alone is not a citation. In the shares measured, only
+  about a third of the results were cited.
 - **Content this version does not model** is flagged, not dropped. Where such
   a block carries a title and a link, the document shows them; nothing is
   fetched to do so.

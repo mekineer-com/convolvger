@@ -4,9 +4,16 @@ from datetime import UTC, datetime
 from typing import Any
 
 from convolvger.core.findings import Finding, finding
-from convolvger.core.models import Conversation, Message, MessageRole
+from convolvger.core.models import (
+    Citation,
+    Conversation,
+    Message,
+    MessageRole,
+    TextBlock,
+)
 from convolvger.core.results import ParseError, ParseResult
 from convolvger.core.source import RawSource
+from convolvger.providers.chatgpt import _widgets
 from convolvger.providers.chatgpt._content import to_blocks
 from convolvger.providers.chatgpt._turbostream import decode_html, load_json
 
@@ -108,10 +115,25 @@ def _message(node: dict[str, Any], findings: list[Finding]) -> Message | None:
     passthrough = {
         key: raw[key] for key in PASSTHROUGH_KEYS if raw.get(key) is not None
     }
+    role = _role(author.get("role"), findings)
+    citations: list[Citation] = []
+    references = metadata.get("content_references")
+    if references:
+        passthrough["content_references"] = references
+    # Reference offsets address one answer, not each part independently.
+    if role is MessageRole.ASSISTANT:
+        parts = [block.text for block in content if isinstance(block, TextBlock)]
+        single = len(content) == 1 and len(parts) == 1
+        refs = references if single and isinstance(references, list) else []
+        original = "\n\n".join(parts)
+        text, citations = _widgets.expand_widgets(original, refs, findings)
+        if single and text != original:
+            passthrough["content"] = raw["content"]
+            content = [TextBlock(text=text)] if text else []
 
     return Message(
         id=raw.get("id"),
-        role=_role(author.get("role"), findings),
+        role=role,
         author=author.get("name"),
         timestamp=_timestamp(raw.get("create_time")),
         content=content,
@@ -119,6 +141,7 @@ def _message(node: dict[str, Any], findings: list[Finding]) -> Message | None:
         active=_active(raw.get("weight", _ABSENT), findings, raw.get("id")),
         status=raw.get("status"),
         recipient=raw.get("recipient"),
+        citations=citations,
         provider_metadata=passthrough,
     )
 

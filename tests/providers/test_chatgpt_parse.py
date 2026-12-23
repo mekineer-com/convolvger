@@ -8,6 +8,8 @@ from convolvger.core.models import MessageRole
 from convolvger.core.results import ParseError
 from convolvger.core.source import RawSource
 from convolvger.providers.chatgpt._parse import parse
+from convolvger.renderers.json import render_json
+from convolvger.renderers.markdown import render_markdown
 
 LOCAL = Path(__file__).parent.parent / "fixtures" / "local" / "chatgpt"
 URL = "https://chatgpt.com/share/6aa3f5a2-00a4-83eb-8d18-3b2266aac2e6"
@@ -53,6 +55,127 @@ def snapshot(payload: dict[str, Any]) -> RawSource:
 
 def node(**message: Any) -> dict[str, Any]:
     return {"id": message.get("id", "n"), "message": message}
+
+
+def reference(text: str, marker: str, kind: str, **fields: Any) -> dict[str, Any]:
+    start = text.index(marker)
+    return {
+        "type": kind,
+        "matched_text": marker,
+        "start_idx": start,
+        "end_idx": start + len(marker),
+        **fields,
+    }
+
+
+def test_widgets_show_their_alternatives_and_all_cited_pages() -> None:
+    entity = '\ue200entity\ue202["company","Acme","tools"]\ue201'
+    images = '\ue200image_group\ue202{"query":["tools"]}\ue201'
+    link = "\ue200url\ue202`tools`\ue202https://example.org/tools\ue201"
+    cite = "\ue200cite\ue202turn1view0\ue202turn3view0\ue201"
+    hidden = "\ue200memcite\ue201"
+    text = f"{entity} sells {link}. {cite}\n\n{images}\n\n{hidden}"
+    content = {"content_type": "text", "parts": [text]}
+    refs = [
+        reference(text, entity, "entity", alt="Acme"),
+        reference(text, link, "url", alt="[`tools`](https://example.org/tools)"),
+        reference(
+            text,
+            cite,
+            "grouped_webpages",
+            alt="([Shop](https://example.org))",
+            items=[
+                {
+                    "title": "Shop",
+                    "url": "https://example.org",
+                    "supporting_websites": [
+                        {"title": "Catalog", "url": "https://example.org/catalog"},
+                        {"url": "https://example.org"},
+                    ],
+                }
+            ],
+        ),
+        reference(text, images, "image_group", alt="![Tools](https://example.org/img)"),
+        reference(text, hidden, "hidden"),
+    ]
+    answer = node(
+        author={"role": "assistant"},
+        content=content,
+        metadata={"content_references": refs},
+    )
+    conversation = parse(snapshot({"linear_conversation": [answer]})).conversation
+
+    document = render_markdown(conversation)
+    assert "Acme sells [`tools`](https://example.org/tools). [1][2]" in document
+    assert "1. [Shop](<https://example.org>)" in document
+    assert "2. [Catalog](<https://example.org/catalog>)" in document
+    assert "![Tools](https://example.org/img)" in document
+    assert "\ue200" not in document
+    archived = json.loads(render_json(conversation))["conversation"]["messages"][0]
+    assert archived["provider_metadata"]["content"] == content
+    assert archived["provider_metadata"]["content_references"] == refs
+
+
+def test_question_sent_with_a_picture_survives_in_markdown() -> None:
+    image = {"content_type": "image_asset_pointer", "asset_pointer": "file-1"}
+    content = {"content_type": "multimodal_text", "parts": [image, "What is here?"]}
+    question = node(author={"role": "user"}, content=content)
+    result = parse(snapshot({"linear_conversation": [question]}))
+    assert "What is here?" in render_markdown(result.conversation)
+    assert "file-1" in render_json(result.conversation)
+    assert any(f.code == "unmodelled_content_type" for f in result.findings)
+
+
+def test_missing_widget_annotations_are_reported_only_outside_code() -> None:
+    marker = "\ue200filecite\ue202missing\ue201"
+    for text, count in [(f"`{marker}`", 0), (f"{marker} {marker}", 1)]:
+        answer = node(
+            author={"role": "assistant"},
+            content={"content_type": "text", "parts": [text]},
+        )
+        result = parse(snapshot({"linear_conversation": [answer]}))
+        assert text in render_markdown(result.conversation)
+        assert (
+            sum(f.code == "unmodelled_content_type" for f in result.findings) == count
+        )
+
+
+def test_missing_citation_target_is_reported_and_kept() -> None:
+    marker = "\ue200cite\ue202turn1view0\ue201"
+    ref = reference(marker, marker, "grouped_webpages", items=[])
+    answer = node(
+        author={"role": "assistant"},
+        content={"content_type": "text", "parts": [marker]},
+        metadata={"content_references": [ref]},
+    )
+    result = parse(snapshot({"linear_conversation": [answer]}))
+    assert marker in render_markdown(result.conversation)
+    assert any(f.code == "unmodelled_content_type" for f in result.findings)
+
+
+def test_only_the_referenced_widget_in_assistant_prose_changes() -> None:
+    marker = '\ue200entity\ue202["company","Acme","tools"]\ue201'
+    literal = f"`{marker}`\n\n~~~\n{marker}\n~~~"
+    text = f"{marker} or {marker}\n\n{literal}"
+    refs = [
+        reference(text, marker, "entity", alt="Acme"),
+        reference(text, "or", "followup_a", alt="not a widget"),
+        reference(text, marker, "entity", alt="wrong offset", start_idx=2),
+    ]
+    for start in (text.index("`") + 1, text.index("~~~") + 4):
+        refs.append({**refs[0], "start_idx": start, "end_idx": start + len(marker)})
+    messages = [
+        node(
+            author={"role": role},
+            content={"content_type": "text", "parts": [text]},
+            metadata={"content_references": refs},
+        )
+        for role in ("user", "assistant")
+    ]
+    conversation = parse(snapshot({"linear_conversation": messages})).conversation
+    document = render_markdown(conversation)
+    assert text in document
+    assert f"Acme or {marker}\n\n{literal}" in document
 
 
 def test_walks_nodes_into_messages() -> None:

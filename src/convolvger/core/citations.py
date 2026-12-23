@@ -31,10 +31,10 @@ from dataclasses import dataclass, field
 
 from convolvger.core.models import Citation
 
-FENCE = re.compile(
-    r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1[ \t]*$|\Z)", re.M | re.S
-)
-INLINE = re.compile(r"(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\1(?!`)", re.S)
+QUOTE = re.compile(r"(?: *> ?)*")
+ITEM = re.compile(r"(?:[-*+]|[0-9]{1,9}[.)]) +")
+FENCE = re.compile(r"(`{3,}+)[^`]*|(~{3,}+).*")
+INLINE = re.compile(r"(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\1(?!`)", re.S)
 """An inline code span, which as in CommonMark may wrap a line but never
 crosses a blank one. Without that limit, one stray backtick in prose pairs
 with a backtick paragraphs later and hides every citation between them."""
@@ -71,10 +71,58 @@ def _within(position: int, intervals: list[tuple[int, int]], lows: list[int]) ->
     return index >= 0 and position < intervals[index][1]
 
 
+def _block_spans(text: str) -> list[tuple[int, int]]:
+    """Track quoted fences and measure indentation from the list item's text."""
+    spans: list[tuple[int, int]] = []
+    fence = ""
+    depth = indent = offset = opening = 0
+    can_indent = True
+    for raw in text.splitlines(keepends=True):
+        start = offset
+        offset += len(raw)
+        line = raw.expandtabs(4).rstrip()
+        prefix = QUOTE.match(line)
+        assert prefix is not None
+        quotes = prefix.group().count(">")
+        line = line[prefix.end() :]
+        body = line.lstrip()
+        if fence and quotes >= depth:
+            if quotes == depth and body.startswith(fence) and not body.strip(fence[0]):
+                spans.append((opening, offset))
+                fence = ""
+                can_indent = True
+            continue
+        if fence:
+            # Leaving a quote also closes an unterminated fence inside it.
+            spans.append((opening, start))
+            fence = ""
+        if quotes != depth:
+            depth, indent, can_indent = quotes, 0, True
+        if not line:
+            can_indent = True
+            continue
+        spaces = len(line) - len(body)
+        if spaces < indent:
+            indent = 0
+        if can_indent and spaces >= indent + 4:
+            spans.append((start, offset))
+            continue
+        if item := ITEM.match(body):
+            indent = spaces + item.end()
+            body = body[item.end() :]
+        if match := FENCE.fullmatch(body):
+            fence = match[1] or match[2]
+            opening = start
+        can_indent = False
+    if fence:
+        spans.append((opening, offset))
+    return spans
+
+
 def code_spans(text: str) -> list[tuple[int, int]]:
-    """Return the start and end of every fenced block and inline code span."""
-    spans = [match.span() for match in FENCE.finditer(text)]
-    fences = list(spans)
+    """Return the start and end of code blocks and inline code spans."""
+    fences = _block_spans(text)
+    spans = list(fences)
     lows = [low for low, _ in fences]
     for match in INLINE.finditer(text):
         start, end = match.span()

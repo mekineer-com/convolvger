@@ -28,14 +28,42 @@ def test_a_resolved_marker_is_lifted_and_an_unresolved_one_left() -> None:
         "~~~\nx = [[1]]\n~~~\n",
         "````\n```\nx = [[1]]\n```\n````\n",
         "    ```js\n    x = [[1]]\n    ```\n",
+        "> ~~~\n> x = [[1]]\n> ~~~\n",
+        "~~~\nx = [[1]]\n~~~~\n",
+        "    x = [[1]]\n",
     ],
-    ids=["backticks", "tildes", "longer-fence", "indented"],
+    ids=[
+        "backticks",
+        "tildes",
+        "longer-fence",
+        "indented",
+        "quote",
+        "long-close",
+        "code",
+    ],
 )
-def test_a_marker_inside_a_fenced_block_is_content(code: str) -> None:
+def test_a_marker_inside_a_code_block_is_content(code: str) -> None:
     outcome = lift(f"Before.[[1]]\n\n{code}\nAfter.[[2]]", MARKER, known)
     assert "x = [[1]]" in outcome.text
     assert outcome.lifted == ["[[1]]", "[[2]]"]
     assert outcome.unresolved == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "1. Setup\n\n    See [[1]].",
+        "- Setup\n\n    - Nested [[1]].",
+        "1. ```bash\n   echo [[2]]\n   ```\n\nAfter [[1]].",
+        "> ```\n> [[2]]\n>```\n\nAfter [[1]].",
+        ">```\n> [[2]]\n> ```\n\nAfter [[1]].",
+        "> ```\n> [[2]]\n\nAfter [[1]].",
+        "```[[2]]``` and [[1]].",
+        "- Example\n\n      x = [[2]]\n\nOutside [[1]].",
+    ],
+)
+def test_citations_in_list_prose_and_after_code(text: str) -> None:
+    assert lift(text, MARKER, known).lifted == ["[[1]]"]
 
 
 def test_a_marker_inside_inline_code_is_content() -> None:
@@ -76,6 +104,12 @@ def test_many_code_spans_are_found_in_linear_time() -> None:
     started = time.perf_counter()
     spans = code_spans(text)
     assert len(spans) == 16_000
+    assert time.perf_counter() - started < 2
+
+
+def test_unmatched_backticks_are_not_retried_from_each_position() -> None:
+    started = time.perf_counter()
+    assert code_spans("Example: " + "`" * 10_000 + "x" * 10_000) == []
     assert time.perf_counter() - started < 2
 
 
