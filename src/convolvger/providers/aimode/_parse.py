@@ -7,6 +7,7 @@ from html.parser import HTMLParser
 from convolvger.core import jsonload
 from convolvger.core.citations import Sources
 from convolvger.core.findings import finding
+from convolvger.core.markdown import fenced_code, inline_code
 from convolvger.core.models import (
     CodeBlock,
     ContentBlock,
@@ -89,13 +90,13 @@ class _CitationGroups(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.urls: dict[str, dict[str, None]] = {}
+        self.titles: dict[str, str] = {}
         self.card = False
         self.unread = 0
+        self.hidden_url = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.card = tag == "div" and "data-crb-el" in dict(attrs)
-        if self.card:
-            self.unread += 1
 
     def handle_endtag(self, tag: str) -> None:
         self.card = False
@@ -104,6 +105,7 @@ class _CitationGroups(HTMLParser):
         if not self.card or "|[[" not in data:
             return
         self.card = False
+        self.unread += 1
         try:
             payload = jsonload.loads(unescape(data.split("|", 4)[-1]))
         except ValueError:
@@ -111,15 +113,22 @@ class _CitationGroups(HTMLParser):
         # A full card embeds its URL in the description. A repeated source
         # has only a reference number there and carries its URL separately.
         match payload:
-            case [[str(group), [_, _, _, _, _, str(url), *_], *_]] | [
-                [str(group), [str()], None, 0, str(url), *_]
-            ]:
+            case [[str(group), [title, _, _, _, _, str(url), *_], *_]]:
+                if isinstance(title, str) and title.strip():
+                    self.titles[url] = title
+            case [[str(group), [str()], None, 0, str(url), *_]]:
                 pass
             case _:
                 return
-        if url.startswith(("https://", "http://")):
+        if url.startswith(("https://", "http://", "/goto?url=")):
             self.urls.setdefault(f"nCd0md|{group}-|", {})[url] = None
             self.unread -= 1
+
+    def describe(self, ref: str) -> tuple[str | None, str | None]:
+        if ref.startswith("/goto?url="):
+            self.hidden_url = True
+            return None, self.titles.get(ref)
+        return ref, self.titles.get(ref)
 
 
 class _Turns(HTMLParser):
@@ -141,8 +150,9 @@ class _Turns(HTMLParser):
         self.rows: list[list[str]] = []
         self.cell_start = 0
         self.lists: list[int | None] = []
-        self.items: dict[int, int] = {}
-        self.sources = Sources(lambda url: (url, None))
+        self.items: list[int] = []
+        self.formats: dict[int, int] = {}
+        self.sources = Sources(groups.describe)
         self.link: str | None = None
         self.omitted_image = False
 
@@ -228,10 +238,10 @@ class _Turns(HTMLParser):
                 self.rows.append([])  # No header: keep the first row as data.
             self.cell_start = len(self.parts)
         elif tag == "pre" and self.role == MessageRole.ASSISTANT and not self.rows:
-            # A code block flushes parts before the enclosing </li>.
-            for item in reversed(list(self.items)):
-                self._end_item(item)
-            self._flush()
+            if self.items:
+                self.formats[len(self.stack)] = len(self.parts)
+            else:
+                self._flush()
         elif tag in {"ul", "ol"} and not self.rows:
             start = a.get("start") or ""
             number = int(start) if re.fullmatch(r"[0-9]{1,9}", start) else 1
@@ -241,7 +251,7 @@ class _Turns(HTMLParser):
             elif self.parts and not self.parts[-1].endswith("\n"):
                 self.parts.append("\n")
         elif tag == "li" and self.lists and not self.rows:
-            self.items[len(self.lists) - 1] = len(self.parts)
+            self.items.append(len(self.parts))
         elif (
             self.role == MessageRole.ASSISTANT
             and not self.rows
@@ -255,7 +265,9 @@ class _Turns(HTMLParser):
         elif tag in {"th", "td"}:
             self.parts.append(" ")
         elif self.role == MessageRole.ASSISTANT and "pre" not in self.stack:
-            if tag == "span" and (
+            if tag in {"code", "strong"}:
+                self.formats[len(self.stack)] = len(self.parts)
+            elif tag == "span" and (
                 urls := self.groups.urls.get(a.get("data-suuid") or "")
             ):
                 self.group_depth = len(self.stack)
@@ -296,7 +308,9 @@ class _Turns(HTMLParser):
             else:
                 self._finish()
         elif self.root is not None:
-            if tag in {"th", "td"} and self.rows and self.stack.count("table") == 1:
+            if depth in self.formats:
+                self._end_format(tag, self.formats.pop(depth))
+            elif tag in {"th", "td"} and self.rows and self.stack.count("table") == 1:
                 cell = "".join(self.parts[self.cell_start :])
                 del self.parts[self.cell_start :]
                 self.rows[-1].append(" ".join(cell.split()).replace("|", r"\|"))
@@ -305,8 +319,8 @@ class _Turns(HTMLParser):
                 self.rows.clear()
             elif tag == "pre" and self.role == MessageRole.ASSISTANT and not self.rows:
                 self._flush(code=True)
-            elif tag == "li" and len(self.lists) - 1 in self.items and not self.rows:
-                self._end_item(len(self.lists) - 1)
+            elif tag == "li" and self.items and not self.rows:
+                self._end_item()
             elif tag in {"ul", "ol"} and self.lists and not self.rows:
                 self.lists.pop()
                 self.parts.append("\n")
@@ -321,17 +335,30 @@ class _Turns(HTMLParser):
                 self.group_links.pop(self.link, None)  # Already shown by the widget.
                 self.link = None
 
-    def _end_item(self, level: int) -> None:
-        start = self.items.pop(level)
+    def _end_format(self, tag: str, start: int) -> None:
+        text = "".join(self.parts[start:])
+        if not text.strip():
+            return
+        if tag == "pre":
+            # Keep the fence inside the list, indented with the rest of the item.
+            text = "\n" + fenced_code(text.removesuffix("\n")) + "\n"
+        elif tag == "code":
+            text = inline_code(text)
+        else:
+            text = text.replace(text.strip(), f"**{text.strip()}**", 1)
+        self.parts[start:] = [text]
+
+    def _end_item(self) -> None:
+        start = self.items.pop()
         body = "".join(self.parts[start:]).strip()
         del self.parts[start:]
         # Google inserts empty items before and after visible bullets.
         if not body:
             return
-        number = self.lists[level]
+        number = self.lists[-1]
         marker = "- " if number is None else f"{number}. "
         if number is not None:
-            self.lists[level] = number + 1
+            self.lists[-1] = number + 1
         body = body.replace("\n", "\n" + " " * len(marker))
         self.parts.append(marker + body + "\n")
 
@@ -342,7 +369,11 @@ class _Turns(HTMLParser):
             if text.strip():
                 self.blocks.append(CodeBlock(text=text))
             return
-        text = "\n".join(line.rstrip() for line in text.split("\n")).strip()
+        # Indented lines can be literal code inside a list.
+        text = "\n".join(
+            line if line.startswith("  ") else line.rstrip()
+            for line in text.split("\n")
+        ).strip()
         if self.heading:
             match = re.fullmatch(
                 r'AI Mode response for ["\u201c](.+)["\u201d]', text, re.S
@@ -368,7 +399,7 @@ class _Turns(HTMLParser):
             )
         )
         self.blocks = []
-        self.sources = Sources(lambda url: (url, None))
+        self.sources = Sources(self.groups.describe)
 
 
 def parse(source: RawSource) -> ParseResult:
@@ -397,6 +428,10 @@ def parse(source: RawSource) -> ParseResult:
     if groups.unread:
         findings.append(
             finding("unmodelled_content_type", "AI Mode source card unreadable")
+        )
+    if groups.hidden_url:
+        findings.append(
+            finding("unmodelled_content_type", "AI Mode source URL hidden by Google")
         )
     return ParseResult(
         conversation=Conversation(

@@ -25,12 +25,12 @@ Nothing here is provider-specific.
 """
 
 import json
-import re
 from datetime import datetime
 from typing import Any
 
 from convolvger.core.citations import markdown_link
 from convolvger.core.findings import Finding, Level, collapse
+from convolvger.core.markdown import fenced_code
 from convolvger.core.models import (
     Citation,
     CodeBlock,
@@ -91,22 +91,6 @@ def _sources(citations: list[Citation]) -> str:
     return "\n".join(lines)
 
 
-def _fence(text: str, language: str | None) -> str:
-    """Return a fence the code inside it cannot close.
-
-    A fence ends at the first line holding a run of its character at
-    least as long as the opening one, so the fence is made one longer
-    than the longest run anywhere in the code. Backticks are used unless
-    the language names one: after a backtick fence the language may not
-    hold a backtick, and the line would not open a fence at all. After a
-    tilde fence it may.
-    """
-    mark = "~" if language and "`" in language else "`"
-    runs = re.findall(re.escape(mark) + "+", text)
-    longest = max((len(run) for run in runs), default=0)
-    return mark * max(3, longest + 1)
-
-
 def _quote(text: str) -> str:
     return "\n".join(f"> {line}" if line else ">" for line in text.splitlines())
 
@@ -115,9 +99,7 @@ def _render_block(block: ContentBlock) -> str:
     if isinstance(block, TextBlock):
         return block.text
     if isinstance(block, CodeBlock):
-        fence = _fence(block.text, block.language)
-        opening = f"{fence}{block.language}" if block.language else fence
-        return f"{opening}\n{block.text}\n{fence}"
+        return fenced_code(block.text, block.language)
     if isinstance(block, ReasoningBlock):
         label = f"**Reasoning — {block.label}**" if block.label else "**Reasoning**"
         return f"{label}\n{_quote(block.text)}"

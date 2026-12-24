@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 import pytest
+from markdown_it import MarkdownIt
 from typer.testing import CliRunner
 
 from convolvger.cli.main import app
@@ -94,13 +95,30 @@ def test_answer_headings_and_lists_ignore_empty_layout_items() -> None:
 
 def test_code_block_does_not_join_two_steps() -> None:
     html = """<div class="VndcI">Q</div><div class="mZJni">
-        <ol><li>Run<pre>one</pre>Now look</li><li>Review</li></ol></div>"""
+        <ol><li>Run<pre><code>one  \n\n\n  two</code></pre>Now look</li>
+        <li>Review<ul><li><pre>three</pre></li><li>Save</li></ul></li>
+        <li>Finish</li></ol></div>"""
     result = build_registry().detect(URL).parse(RawSource(url=URL, content=html))
-    assert result.conversation.messages[1].content == [
-        TextBlock(text="1. Run"),
-        CodeBlock(text="one"),
-        TextBlock(text="Now look\n2. Review"),
-    ]
+    (block,) = result.conversation.messages[1].content
+    assert isinstance(block, TextBlock)
+    rendered = MarkdownIt().render(block.text)
+    assert rendered.count("<li>") == 5
+    assert "<code>one  \n\n\n  two\n</code>" in rendered
+    assert "Now look</li>\n<li>Review" in rendered
+    assert "<li>Save</li>\n</ul>" in rendered
+    assert "<li>Finish</li>" in rendered
+
+
+def test_inline_code_and_bold_survive_markdown_rendering() -> None:
+    html = """<div class="VndcI">Q</div><div class="mZJni">Use<strong> the
+        <code>&lt;div&gt;</code> tag </strong>or <code>__init__</code>.</div>"""
+    result = build_registry().detect(URL).parse(RawSource(url=URL, content=html))
+    (block,) = result.conversation.messages[1].content
+    assert isinstance(block, TextBlock)
+    assert MarkdownIt().render(block.text) == (
+        "<p>Use <strong>the <code>&lt;div&gt;</code> tag</strong> "
+        "or <code>__init__</code>.</p>\n"
+    )
 
 
 def test_table_without_headers_keeps_first_row_as_data() -> None:
@@ -142,7 +160,7 @@ def test_local_renderer_gets_only_valid_urls_and_is_skipped_for_files(
     args = ["export", URL, "-o", "-"]
     auto = CliRunner().invoke(app, args)
     assert auto.exit_code == 0, auto.stderr
-    assert "Mice & insects" in auto.output
+    assert "Mice & **insects**" in auto.output
     saved = CliRunner().invoke(app, [*args, "--from-file", str(PAGE)])
     assert saved.exit_code == 0
     with pytest.raises(ConvolvgerError):
@@ -167,7 +185,10 @@ def test_rendered_share_exports_in_document_order() -> None:
     assert chat.title == "What do owls eat?"
     assert [(msg.role, msg.content) for msg in chat.messages] == [
         ("user", [TextBlock(text="What do owls eat?")]),
-        ("assistant", [TextBlock(text="Mice & insects.\n\nIt varies by species[1].")]),
+        (
+            "assistant",
+            [TextBlock(text="Mice & **insects**.\n\nIt varies by species[1].")],
+        ),
         ("user", [TextBlock(text="When?")]),
         ("assistant", [TextBlock(text="At dusk.\nSometimes earlier.")]),
     ]
@@ -263,6 +284,29 @@ def test_citation_groups_follow_the_claim_not_the_order_of_hidden_cards() -> Non
         "https://three.test",
     ]
     assert [f.message for f in result.findings] == ["AI Mode source card unreadable"]
+    assert answer.citations[0].title == "Title"
+
+
+def test_sidebar_cards_are_not_unreadable_references() -> None:
+    html = PAGE.read_text() + '<div data-crb-el="kXllB"><a>Sidebar</a></div>'
+    result = build_registry().detect(URL).parse(RawSource(url=URL, content=html))
+    assert not result.findings
+
+
+def test_redirect_cards_keep_titles_without_publishing_redirects() -> None:
+    html = """<div class="VndcI">Q</div><div class="mZJni">
+        <p>One<span data-suuid="nCd0md|a-|"></span></p>
+        <p>Two<span data-suuid="nCd0md|b-|"></span></p>
+        <div hidden data-crb-el="Hrp5ac"><!--TgQPHd|||kB0Yic|[["a",["Paper",null,null,null,null,"/goto?url=example"],0]]--></div>
+        <div hidden data-crb-el="sfX1rc"><!--TgQPHd|||kB0Yic|[["b",["1"],null,0,"/goto?url=example"]]--></div>
+        </div>"""
+    result = build_registry().detect(URL).parse(RawSource(url=URL, content=html))
+    answer = result.conversation.messages[1]
+    assert answer.content == [TextBlock(text="One[1]\n\nTwo[1]")]
+    assert [(c.title, c.url) for c in answer.citations] == [("Paper", None)]
+    assert [f.message for f in result.findings] == [
+        "AI Mode source URL hidden by Google"
+    ]
 
 
 def test_code_links_and_omitted_image() -> None:
