@@ -79,6 +79,14 @@ def test_citations_in_loose_nested_items(indent: str) -> None:
     assert lift(text, MARKER, known).lifted == ["[[1]]", "[[2]]", "[[1]]"]
 
 
+@pytest.mark.parametrize(
+    "continuation", ["", "\n  > continued", "\n  > ~~~\n  > [[1]]\n  > ~~~"]
+)
+def test_quoted_item_keeps_the_following_bullet_in_the_list(continuation: str) -> None:
+    text = f"- > quoted [[1]]{continuation}\n    - nested claim [[2]]"
+    assert lift(text, MARKER, known).lifted == ["[[1]]", "[[2]]"]
+
+
 def test_a_marker_inside_inline_code_is_content() -> None:
     outcome = lift("the list `[[1]]` is nested[[1]]", MARKER, known)
     assert outcome.text == "the list `[[1]]` is nested"

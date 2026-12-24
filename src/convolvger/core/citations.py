@@ -72,6 +72,7 @@ def _block_spans(text: str) -> list[tuple[int, int]]:
     fence = ""
     depth = offset = opening = 0
     indents = [0]
+    parent_lists: dict[int, list[int]] = {}
     can_indent = True
     for raw in text.splitlines(keepends=True):
         start = offset
@@ -95,8 +96,8 @@ def _block_spans(text: str) -> list[tuple[int, int]]:
             spans.append((opening, start))
             fence = ""
         if quotes != depth:
+            indents = parent_lists.pop(quotes, [0]) if quotes < depth else [0]
             depth = quotes
-            indents = [0]
             can_indent = True
         if not line:
             can_indent = True
@@ -107,13 +108,14 @@ def _block_spans(text: str) -> list[tuple[int, int]]:
             spans.append((start, offset))
             continue
         if item := ITEM.match(body):
+            indents.append(spaces + item.end())
             nested, body = _unquote(body[item.end() :])
             if nested:
+                # The list continues after its quoted text or code ends.
+                parent_lists[depth] = indents
                 depth += nested
                 indents = [0]
                 body = body.lstrip()
-            else:
-                indents.append(spaces + item.end())
         if match := FENCE.fullmatch(body):
             fence = match[1] or match[2]
             opening = start
