@@ -9,9 +9,20 @@ The project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Experimental Google AI Mode import from a share link with a configured
-  browser helper, or from saved HTML with `--from-file`.
+  browser helper, the bookmarklet, or saved HTML. Keeps tables, lists,
+  headings, inline code and grouped citations.
+- Claude and Gemini exports place numbered citations beside the text they cite.
+- Perplexity capture accepts `/session/` links as well as `/search/` links.
+- ChatGPT imports read public share JSON, render widgets and keep extra
+  message metadata, including the model name, in the JSON archive.
 - Python 3.15 is supported and checked in CI. The test suite passes on
   CPython 3.15.2 on Linux and on Windows
+
+### Fixed
+
+- Code examples no longer hide citations in the prose that follows.
+- ChatGPT reports content it cannot display, including unfamiliar text parts.
+- Invalid capture ports give a usage error instead of a traceback.
 
 ### Security
 

@@ -333,10 +333,10 @@ convolvger export https://share.google/aimode/ID --from-file rendered.html -o -
 Convolvger keeps headings, lists and tables in Markdown and numbers
 sources beside the claims they support.
 
-If you get an `AI Mode source card unreadable` warning, try opening the
-share in Firefox and capturing it again. In our tests, Google supplied only
-redirects in the pages saved from Edge. The Firefox helper got the actual
-source links for the same conversation.
+When Google hides source URLs behind redirects, Convolvger keeps the
+titles and tells you the links are missing. If you need the links, try
+capturing the share in Firefox. In our tests it got direct links for a
+conversation that had only redirects in Edge.
 
 **Reasoning, in general.** Reasoning is shown only in the shape measured in
 real shares; reasoning in any other shape is kept in the JSON and reported as a
