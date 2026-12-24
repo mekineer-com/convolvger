@@ -17,11 +17,9 @@ class ClaudeProvider:
 
     def fetch(self, url: str) -> RawSource:
         raise FetchUnsupportedError(
-            "Claude share links cannot be retrieved over HTTP: the page loads "
-            "its conversation separately, so the URL alone returns no "
-            "conversation. Save the snapshot from your browser and pass it "
-            "with --from-file, keeping the share URL as the argument so it "
-            "still routes to this provider and is recorded in the archive."
+            "Open the Claude share in your browser. Run 'convolvger export --capture' "
+            "and click the bookmarklet, or supply the share URL and a saved "
+            "snapshot with --from-file."
         )
 
     def parse(self, source: RawSource) -> ParseResult:

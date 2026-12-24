@@ -5,7 +5,7 @@ page sits behind a bot wall -- is captured instead: the bookmarklet runs
 on the share page in the reader's own browser and asks for the data the
 page itself asks for. Each such provider declares where its share pages
 are and where their data is, and the bookmarklet tries each declaration
-in turn. Nothing in the bookmarklet is specific to a provider.
+in turn. Google AI Mode is captured directly from the rendered page.
 """
 
 from dataclasses import dataclass

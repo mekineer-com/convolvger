@@ -33,8 +33,7 @@ def test_fetching_is_refused_rather_than_attempted() -> None:
 
 
 def test_the_refusal_says_how_to_supply_the_snapshot_instead() -> None:
-    """A dead end would be useless; --from-file already exists."""
-    with pytest.raises(FetchUnsupportedError, match="--from-file"):
+    with pytest.raises(FetchUnsupportedError, match=r"--capture.*--from-file"):
         ClaudeProvider().fetch(SHARE_URL)
 
 

@@ -63,6 +63,12 @@ def test_a_captured_snapshot_is_exported_without_a_url_argument(tmp_path: Path) 
     assert "A minimal shared conversation" in body
 
 
+def test_bad_port_is_a_usage_error_not_a_bind_failure() -> None:
+    result = runner.invoke(app, ["inspect", "--capture", "--port", "70000"])
+    assert result.exit_code == 2
+    assert "65535" in result.output
+
+
 def test_google_capture_uses_the_origin_after_the_redirect() -> None:
     url = "https://www.google.com/search?smstk=Example%3D&smstidx=1&udm=50"
     snapshot = SNAPSHOT.parent.parent / "aimode" / "share-minimal.html"
@@ -71,7 +77,7 @@ def test_google_capture_uses_the_origin_after_the_redirect() -> None:
     poster.join(timeout=5)
     assert result.exit_code == 0, result.output
     assert url in result.stdout
-    assert "Mice & insects" in result.stdout
+    assert "Mice & **insects**" in result.stdout
     assert "At dusk." in result.stdout
 
 

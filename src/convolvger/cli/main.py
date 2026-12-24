@@ -39,6 +39,9 @@ EXIT_WARNINGS = 2
 
 FORMATS = ("md", "json")
 FORMAT_HELP = f"Output format ({', '.join(FORMATS)})."
+CapturePort = Annotated[
+    int, typer.Option("--port", min=1, max=65535, help="Port for browser capture.")
+]
 
 app = typer.Typer(
     name="convolvger",
@@ -227,12 +230,7 @@ def providers() -> None:
 
 
 @app.command()
-def bookmarklet(
-    port: Annotated[
-        int,
-        typer.Option("--port", help="Port the listener will wait on."),
-    ] = DEFAULT_PORT,
-) -> None:
+def bookmarklet(port: CapturePort = DEFAULT_PORT) -> None:
     """Print a bookmarklet that hands a share page's snapshot to this tool."""
     _warn("One-time setup. The line below is a bookmarklet: a bookmark whose")
     _warn("address is a small program, which reads the snapshot behind a")
@@ -271,10 +269,7 @@ def inspect(
         bool,
         typer.Option("--capture", help="Wait for a browser to hand over a snapshot."),
     ] = False,
-    port: Annotated[
-        int,
-        typer.Option("--port", help="Port to wait on when capturing."),
-    ] = DEFAULT_PORT,
+    port: CapturePort = DEFAULT_PORT,
 ) -> None:
     """Inspect a conversation source without exporting it."""
     _chosen_input(source, from_file, capture)
@@ -334,10 +329,7 @@ def export(
         bool,
         typer.Option("--capture", help="Wait for a browser to hand over a snapshot."),
     ] = False,
-    port: Annotated[
-        int,
-        typer.Option("--port", help="Port to wait on when capturing."),
-    ] = DEFAULT_PORT,
+    port: CapturePort = DEFAULT_PORT,
 ) -> None:
     """Export a conversation to a portable archive."""
     _chosen_input(source, from_file, capture)
