@@ -56,11 +56,17 @@ def test_a_marker_inside_a_code_block_is_content(code: str) -> None:
         "- Setup\n\n    - Nested [[1]].",
         "1. Setup\n\n    - Nested\n\n    Back at parent [[1]].\n\n       x = [[2]]",
         "1. ```bash\n   echo [[2]]\n   ```\n\nAfter [[1]].",
+        "  ```markdown\n    ```\n    [[2]]\n    ```\n```\n\nAfter [[1]].",
+        "> - ~~~\n>       ~~~\n>   [[2]]\n>      ~~~\n>   After [[1]].",
+        "- > ```\n  > [[2]]\n  >     ```\n  > [[2]]\n  > ```\n  > After [[1]].",
+        "Stray ` tick:\n```python\nx = 1\n```\nAfter [[1]] and `[[2]]`.",
         "> ```\n> [[2]]\n>```\n\nAfter [[1]].",
         ">```\n> [[2]]\n> ```\n\nAfter [[1]].",
         "> ```\n> [[2]]\n\nAfter [[1]].",
+        "> ```\n> [[2]]\n- > After [[1]].",
         "```[[2]]``` and [[1]].",
         "- Example\n\n      x = [[2]]\n\nOutside [[1]].",
+        "    - > [[2]]\n\nOutside [[1]].",
     ],
 )
 def test_citations_in_list_prose_and_after_code(text: str) -> None:

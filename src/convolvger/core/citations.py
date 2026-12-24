@@ -49,17 +49,6 @@ class Lifted:
     unresolved: list[str] = field(default_factory=list)
 
 
-def _merged(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    """The same positions as ``spans``, as sorted intervals that do not overlap."""
-    merged: list[tuple[int, int]] = []
-    for low, high in sorted(spans):
-        if merged and low <= merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(merged[-1][1], high))
-        else:
-            merged.append((low, high))
-    return merged
-
-
 def _within(position: int, intervals: list[tuple[int, int]], lows: list[int]) -> bool:
     """True when ``position`` lies in one of the sorted, disjoint ``intervals``.
 
@@ -69,6 +58,12 @@ def _within(position: int, intervals: list[tuple[int, int]], lows: list[int]) ->
     """
     index = bisect_right(lows, position) - 1
     return index >= 0 and position < intervals[index][1]
+
+
+def _unquote(line: str) -> tuple[int, str]:
+    prefix = QUOTE.match(line)
+    assert prefix is not None
+    return prefix.group().count(">"), line[prefix.end() :]
 
 
 def _block_spans(text: str) -> list[tuple[int, int]]:
@@ -81,14 +76,16 @@ def _block_spans(text: str) -> list[tuple[int, int]]:
     for raw in text.splitlines(keepends=True):
         start = offset
         offset += len(raw)
-        line = raw.expandtabs(4).rstrip()
-        prefix = QUOTE.match(line)
-        assert prefix is not None
-        quotes = prefix.group().count(">")
-        line = line[prefix.end() :]
+        quotes, line = _unquote(raw.expandtabs(4).rstrip())
         body = line.lstrip()
+        spaces = len(line) - len(body)
         if fence and quotes >= depth:
-            if quotes == depth and body.startswith(fence) and not body.strip(fence[0]):
+            if (
+                quotes == depth
+                and spaces < indents[-1] + 4
+                and body.startswith(fence)
+                and not body.strip(fence[0])
+            ):
                 spans.append((opening, offset))
                 fence = ""
                 can_indent = True
@@ -104,15 +101,19 @@ def _block_spans(text: str) -> list[tuple[int, int]]:
         if not line:
             can_indent = True
             continue
-        spaces = len(line) - len(body)
         while spaces < indents[-1]:
             indents.pop()
         if can_indent and spaces >= indents[-1] + 4:
             spans.append((start, offset))
             continue
         if item := ITEM.match(body):
-            indents.append(spaces + item.end())
-            body = body[item.end() :]
+            nested, body = _unquote(body[item.end() :])
+            if nested:
+                depth += nested
+                indents = [0]
+                body = body.lstrip()
+            else:
+                indents.append(spaces + item.end())
         if match := FENCE.fullmatch(body):
             fence = match[1] or match[2]
             opening = start
@@ -123,14 +124,14 @@ def _block_spans(text: str) -> list[tuple[int, int]]:
 
 
 def code_spans(text: str) -> list[tuple[int, int]]:
-    """Return the start and end of code blocks and inline code spans."""
-    fences = _block_spans(text)
-    spans = list(fences)
-    lows = [low for low, _ in fences]
-    for match in INLINE.finditer(text):
-        start, end = match.span()
-        if not _within(start, fences, lows):
-            spans.append((start, end))
+    """Return disjoint code spans in order. Inline code cannot cross a block."""
+    spans: list[tuple[int, int]] = []
+    position = 0
+    for start, end in _block_spans(text):
+        spans.extend(m.span() for m in INLINE.finditer(text, position, start))
+        spans.append((start, end))
+        position = end
+    spans.extend(m.span() for m in INLINE.finditer(text, position))
     return spans
 
 
@@ -175,7 +176,7 @@ def lift(
     With ``replacement``, a resolving marker is replaced by what it
     returns for the marker's number instead of being removed.
     """
-    spans = _merged(code_spans(text))
+    spans = code_spans(text)
     lows = [low for low, _ in spans]
     kept: list[str] = []
     result = Lifted(text="")
