@@ -12,8 +12,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from convolvger.core import jsonload
-from convolvger.core.errors import ConvolvgerError
 from convolvger.core.findings import Finding, finding
+from convolvger.core.results import ParseError
 from convolvger.providers import _http
 
 _ENQUEUE_RE = re.compile(r'streamController\.enqueue\("((?:[^"\\]|\\.)*)"\)')
@@ -23,7 +23,7 @@ _KEY_RE = re.compile(r"_([0-9]+)")
 NULL_SENTINEL = -5
 
 
-class TurboStreamError(ConvolvgerError):
+class TurboStreamError(ParseError):
     """Raised when a turbo-stream payload cannot be decoded."""
 
 
@@ -41,7 +41,7 @@ def extract_payloads(html: str) -> list[str]:
     """Return the unescaped turbo-stream chunks embedded in an HTML page."""
     matches = _ENQUEUE_RE.findall(html)
     if not matches:
-        raise TurboStreamError("No turbo-stream payload found in source")
+        raise TurboStreamError("ChatGPT share page contains no conversation data")
     return [json.loads(f'"{match}"') for match in matches]
 
 

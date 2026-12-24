@@ -65,21 +65,18 @@ def _thought_blocks(content: dict[str, Any]) -> list[ContentBlock]:
             continue
         summary = thought.get("summary") or None
         body = thought.get("content") or ""
-        extras = {
-            key: value
+        extras = any(
+            key not in THOUGHT_KNOWN_KEYS and value not in (None, [], {}, "")
             for key, value in thought.items()
-            if key not in THOUGHT_KNOWN_KEYS and value not in (None, [], {}, "")
-        }
-        if not body and not summary:
-            continue
-        if not body:
-            body, summary = summary or "", None
+        )
         if extras:
             blocks.append(
                 UnknownBlock(type="thoughts", text=body or summary, raw=thought)
             )
-        else:
+        elif body:
             blocks.append(ReasoningBlock(text=body, label=summary))
+        elif summary:
+            blocks.append(ReasoningBlock(text=summary))
     return blocks
 
 
@@ -98,7 +95,16 @@ def to_blocks(
     """Convert one ChatGPT content payload into canonical blocks."""
     if not content:
         return []
+    blocks = _blocks(content, passthrough)
+    for block in blocks:
+        if isinstance(block, UnknownBlock):
+            findings.append(
+                finding("unmodelled_content_type", f"{block.type} preserved verbatim")
+            )
+    return blocks
 
+
+def _blocks(content: dict[str, Any], passthrough: dict[str, Any]) -> list[ContentBlock]:
     content_type = content.get("content_type")
     parts = content.get("parts")
     if (
@@ -107,10 +113,7 @@ def to_blocks(
         and any(_transcript(part) for part in parts)
     ):
         passthrough["content"] = content
-        blocks = _text_blocks(content)
-        if any(isinstance(block, UnknownBlock) for block in blocks):
-            findings.append(finding("unmodelled_content_type", "unrendered attachment"))
-        return blocks
+        return _text_blocks(content)
     if content_type == "text" or (
         content_type is None and isinstance(content.get("parts"), list)
     ):
@@ -130,12 +133,6 @@ def to_blocks(
     if not any(value not in (None, "", [], {}) for value in remainder.values()):
         return []
 
-    findings.append(
-        finding(
-            "unmodelled_content_type",
-            f"{content_type} preserved verbatim",
-        )
-    )
     block = UnknownBlock(type=str(content_type), raw=remainder)
     if content_type == "multimodal_text" and isinstance(content.get("parts"), list):
         # Keep the complete mixed payload in JSON; its strings are the user's question.

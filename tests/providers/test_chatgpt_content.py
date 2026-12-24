@@ -1,5 +1,7 @@
 from typing import Any
 
+import pytest
+
 from convolvger.core.findings import Finding
 from convolvger.core.models import (
     CodeBlock,
@@ -47,12 +49,13 @@ def test_empty_text_part_produces_no_block() -> None:
 
 
 def test_non_string_part_is_preserved_as_unknown() -> None:
-    blocks, _ = convert(
+    blocks, findings = convert(
         {"content_type": "text", "parts": [{"asset_pointer": "sediment://x"}]}
     )
 
     assert isinstance(blocks[0], UnknownBlock)
     assert blocks[0].raw == {"part": {"asset_pointer": "sediment://x"}}
+    assert [item.code for item in findings] == ["unmodelled_content_type"]
 
 
 def test_code_keeps_its_language() -> None:
@@ -84,12 +87,22 @@ def test_thoughts_map_summary_to_label() -> None:
     assert blocks == [ReasoningBlock(text="Body text", label="Considering options")]
 
 
-def test_thought_with_extra_fields_is_preserved_verbatim() -> None:
-    thought = {"summary": "Searching", "content": "", "chunks": ["a"], "finished": True}
-    blocks, _ = convert({"content_type": "thoughts", "thoughts": [thought]})
+@pytest.mark.parametrize(
+    "thought",
+    [
+        {"summary": "Searching", "content": "", "chunks": ["a"], "finished": True},
+        {"summary": "S", "content": "Body", "chunks": ["a"], "finished": True},
+        {"chunks": ["a"]},
+    ],
+)
+def test_thought_with_extra_fields_is_preserved_verbatim(
+    thought: dict[str, Any],
+) -> None:
+    blocks, findings = convert({"content_type": "thoughts", "thoughts": [thought]})
 
     assert isinstance(blocks[0], UnknownBlock)
     assert blocks[0].raw == thought
+    assert [item.code for item in findings] == ["unmodelled_content_type"]
 
 
 def test_empty_thought_produces_no_block() -> None:
@@ -168,11 +181,3 @@ def test_finished_flag_alone_does_not_force_passthrough() -> None:
     )
 
     assert isinstance(blocks[0], ReasoningBlock)
-
-
-def test_unmodelled_thought_field_still_forces_passthrough() -> None:
-    thought = {"summary": "S", "content": "Body", "chunks": ["a"], "finished": True}
-    blocks, _ = convert({"content_type": "thoughts", "thoughts": [thought]})
-
-    assert isinstance(blocks[0], UnknownBlock)
-    assert blocks[0].raw == thought

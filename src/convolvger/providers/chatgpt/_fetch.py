@@ -63,11 +63,13 @@ def _usable(body: str) -> bool:
         message = node.get("message")
         if message is None:
             continue
-        if not isinstance(message, dict) or not isinstance(
-            message.get("content"), dict
-        ):
+        if not isinstance(message, dict):
             return False
-        content = message["content"]
+        content = message.get("content")
+        if content is None:
+            continue
+        if not isinstance(content, dict):
+            return False
         if "parts" in content and not isinstance(content["parts"], list):
             return False
         found |= bool(content.get("parts") or content.get("text"))

@@ -226,7 +226,7 @@ def test_extract_payloads_finds_all_chunks() -> None:
 
 
 def test_missing_payload_raises() -> None:
-    with pytest.raises(TurboStreamError, match="No turbo-stream payload"):
+    with pytest.raises(TurboStreamError, match="no conversation data"):
         extract_payloads("<html><body>nothing here</body></html>")
 
 

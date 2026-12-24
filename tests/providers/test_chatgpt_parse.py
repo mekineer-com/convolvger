@@ -101,7 +101,11 @@ def test_widgets_show_their_alternatives_and_all_cited_pages() -> None:
     answer = node(
         author={"role": "assistant"},
         content=content,
-        metadata={"content_references": refs},
+        metadata={
+            "content_references": refs,
+            "is_visually_hidden_from_conversation": False,
+            "model_slug": "synthetic-model",
+        },
     )
     conversation = parse(snapshot({"linear_conversation": [answer]})).conversation
 
@@ -112,8 +116,11 @@ def test_widgets_show_their_alternatives_and_all_cited_pages() -> None:
     assert "![Tools](https://example.org/img)" in document
     assert "\ue200" not in document
     archived = json.loads(render_json(conversation))["conversation"]["messages"][0]
-    assert archived["provider_metadata"]["content"] == content
-    assert archived["provider_metadata"]["content_references"] == refs
+    assert archived["provider_metadata"] == {
+        "content": content,
+        "content_references": refs,
+        "metadata": {"model_slug": "synthetic-model"},
+    }
 
 
 def test_execution_output_is_literal_and_keeps_metadata() -> None:
@@ -193,6 +200,26 @@ def test_missing_widget_annotations_are_reported_only_outside_code() -> None:
         assert (
             sum(f.code == "unmodelled_content_type" for f in result.findings) == count
         )
+
+
+def test_multipart_widgets_are_kept_and_reported_once_with_a_count() -> None:
+    marker = "\ue200filecite\ue202missing\ue201"
+    answers = [
+        node(
+            id=key,
+            author={"role": "assistant"},
+            content={"content_type": "text", "parts": ["See", marker]},
+            weight=1,
+        )
+        for key in ("a", "b")
+    ]
+    result = parse(
+        RawSource(url=URL, content=json.dumps({"linear_conversation": answers}))
+    )
+    assert render_markdown(result.conversation).count(marker) == 2
+    assert [(f.code, f.occurrences) for f in result.findings] == [
+        ("unmodelled_content_type", 2)
+    ]
 
 
 def test_inline_url_without_reference_and_payloadless_marker() -> None:
@@ -501,6 +528,11 @@ def test_empty_content_is_recorded_not_silently_dropped() -> None:
     ]
 
     assert [item.message_id for item in recorded] == ["a"]
+
+
+def test_preview_without_conversation_data_raises_parse_error() -> None:
+    with pytest.raises(ParseError, match="no conversation data"):
+        parse(RawSource(url=URL, content="<html><title>Preview</title></html>"))
 
 
 def test_missing_payload_raises_parse_error() -> None:

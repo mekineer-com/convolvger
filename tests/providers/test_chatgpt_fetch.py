@@ -77,13 +77,14 @@ def test_public_json_needs_one_request_and_keeps_the_supplied_url(link: str) -> 
             json={
                 "title": "Example",
                 "linear_conversation": [
+                    {"message": {"author": {"role": "system"}, "content": None}},
                     {
                         "message": {
                             "author": {"role": "user"},
                             "weight": 1,
                             "content": {"content_type": "text", "parts": ["Hello"]},
                         }
-                    }
+                    },
                 ],
             },
         )
@@ -95,20 +96,24 @@ def test_public_json_needs_one_request_and_keeps_the_supplied_url(link: str) -> 
     chat = provider.parse(source).conversation
     assert chat.source_url == link
     assert chat.title == "Example"
-    assert len(chat.messages) == 1
+    assert len(chat.messages) == 2
+    assert chat.messages[0].content == []
 
 
 @pytest.mark.parametrize(
-    "body",
+    ("status", "body"),
     [
-        "null",
-        "{}",
-        "not JSON",
-        '{"linear_conversation":[]}',
-        '{"linear_conversation":[{"message":{"content":{"parts":"hello"}}}]}',
+        (403, "Forbidden"),
+        (404, "Not found"),
+        (200, "null"),
+        (200, "{}"),
+        (200, "not JSON"),
+        (200, '{"linear_conversation":[]}'),
+        (200, '{"linear_conversation":[{"message":{"content":null}}]}'),
+        (200, '{"linear_conversation":[{"message":{"content":{"parts":"hello"}}}]}'),
     ],
 )
-def test_unusable_json_falls_back_to_saved_page_format(body: str) -> None:
+def test_unusable_json_falls_back_to_saved_page_format(status: int, body: str) -> None:
     calls = []
     html = """<script id="__NEXT_DATA__" type="application/json">
     {"props":{"pageProps":{"serverResponse":{"data":{"linear_conversation":[
@@ -117,7 +122,9 @@ def test_unusable_json_falls_back_to_saved_page_format(body: str) -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(str(request.url))
-        return httpx.Response(200, text=body if len(calls) == 1 else html)
+        if len(calls) == 1:
+            return httpx.Response(status, text=body)
+        return httpx.Response(200, text=html)
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         raw = fetch(URL, client=client)

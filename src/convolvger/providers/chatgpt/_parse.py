@@ -4,7 +4,7 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
-from convolvger.core.findings import Finding, finding
+from convolvger.core.findings import Finding, collapse, finding
 from convolvger.core.models import (
     Citation,
     Conversation,
@@ -101,10 +101,16 @@ def _message(node: dict[str, Any], findings: list[Finding]) -> Message | None:
         if raw.get(field) is not None and not isinstance(raw[field], dict):
             raise ParseError(f"Invalid ChatGPT message {field}", findings)
     author = raw.get("author") or {}
-    metadata = raw.get("metadata") or {}
+    metadata = dict(raw.get("metadata") or {})
+    hidden = metadata.pop("is_visually_hidden_from_conversation", False)
+    references = metadata.pop("content_references", None)
     passthrough = {
         key: raw[key] for key in PASSTHROUGH_KEYS if raw.get(key) is not None
     }
+    if metadata:
+        passthrough["metadata"] = metadata
+    if references:
+        passthrough["content_references"] = references
     content = to_blocks(raw.get("content"), findings, passthrough)
     if not content:
         content_type = (raw.get("content") or {}).get("content_type")
@@ -118,9 +124,6 @@ def _message(node: dict[str, Any], findings: list[Finding]) -> Message | None:
         )
     role = _role(author.get("role"), findings)
     citations: list[Citation] = []
-    references = metadata.get("content_references")
-    if references:
-        passthrough["content_references"] = references
     # Reference offsets address one answer, not each part independently.
     if role is MessageRole.ASSISTANT:
         parts = [block.text for block in content if isinstance(block, TextBlock)]
@@ -144,7 +147,7 @@ def _message(node: dict[str, Any], findings: list[Finding]) -> Message | None:
         author=author.get("name"),
         timestamp=_timestamp(raw.get("create_time")),
         content=content,
-        visible=not metadata.get("is_visually_hidden_from_conversation", False),
+        visible=not hidden,
         active=_active(raw.get("weight", _ABSENT), findings, raw.get("id")),
         status=raw.get("status"),
         recipient=raw.get("recipient"),
@@ -195,4 +198,4 @@ def parse(source: RawSource) -> ParseResult:
         updated_at=_timestamp(payload.get("update_time")),
         messages=messages,
     )
-    return ParseResult(conversation=conversation, findings=findings)
+    return ParseResult(conversation=conversation, findings=collapse(findings))
