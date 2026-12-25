@@ -147,11 +147,11 @@ def _heading(message: Message) -> str:
     return f"## {heading}{suffix}"
 
 
-def _render_message(message: Message) -> str:
+def _render_message(message: Message, content: list[ContentBlock]) -> str:
     parts = [_heading(message)]
     if message.timestamp:
         parts.append(f"*{message.timestamp.isoformat()}*")
-    parts.extend(_render_block(block) for block in message.content)
+    parts.extend(_render_block(block) for block in content)
     if message.citations:
         parts.append(_sources(message.citations))
     return "\n\n".join(parts)
@@ -171,6 +171,7 @@ def _provenance(
     omitted_inactive: int,
     omitted_empty: int,
     omitted_roles: int,
+    omitted_tools: int,
     findings: list[Finding] | None,
     fetched_at: datetime | None,
 ) -> str:
@@ -199,6 +200,8 @@ def _provenance(
         lines.append(f"- Omitted by role filter: {omitted_roles}")
     if omitted_hidden or omitted_inactive or omitted_empty or omitted_roles:
         lines.append("- Omitted messages are preserved in full in the JSON export.")
+    if omitted_tools:
+        lines.append(f"- Omitted tool blocks: {omitted_tools} (kept in JSON)")
     withheld = collapse(
         item.model_copy(update={"message_id": None})
         for item in findings or []
@@ -235,6 +238,7 @@ def render_markdown(
     *,
     include_hidden: bool = False,
     include_inactive: bool = False,
+    hide_tools: bool = False,
     exclude_roles: frozenset[MessageRole] = frozenset(),
     findings: list[Finding] | None = None,
     fetched_at: datetime | None = None,
@@ -243,12 +247,14 @@ def render_markdown(
 
     Hidden and deactivated messages are omitted by default and the
     omission is recorded in the header. Pass the flags to include them.
+    Set hide_tools to skip tool calls and their results without changing the archive.
     """
-    selected: list[Message] = []
+    selected: list[str] = []
     omitted_hidden = 0
     omitted_inactive = 0
     omitted_empty = 0
     omitted_roles = 0
+    omitted_tools = 0
 
     for message in conversation.messages:
         if not message.visible and not include_hidden:
@@ -263,7 +269,18 @@ def render_markdown(
         if message.role in exclude_roles:
             omitted_roles += 1
             continue
-        selected.append(message)
+        content = message.content
+        if hide_tools:
+            content = [
+                block
+                for block in content
+                if not isinstance(block, (ToolUseBlock, ToolResultBlock))
+            ]
+            omitted_tools += len(message.content) - len(content)
+            if not content and not message.citations:
+                omitted_empty += 1
+                continue
+        selected.append(_render_message(message, content))
 
     sections = [
         _provenance(
@@ -273,9 +290,10 @@ def render_markdown(
             omitted_inactive,
             omitted_empty,
             omitted_roles,
+            omitted_tools,
             findings,
             fetched_at,
-        )
+        ),
+        *selected,
     ]
-    sections.extend(_render_message(message) for message in selected)
     return "\n\n".join(sections) + "\n"

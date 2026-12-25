@@ -390,6 +390,26 @@ def test_a_saved_claude_snapshot_is_archived_end_to_end(tmp_path: Path) -> None:
     assert "the shared snapshot carried no result" in written
 
 
+def test_hide_tools_only_filters_claude_markdown() -> None:
+    args = ["export", CLAUDE_URL, "--from-file", str(CLAUDE_SNAPSHOT), "-o", "-"]
+    clean = runner.invoke(app, [*args, "--hide-tools"])
+
+    assert clean.exit_code == 2
+    assert "tool_result_has_no_content" in clean.stdout
+    assert "I cannot summarise them." in clean.stdout
+    assert "**Tool call" not in clean.stdout
+    assert "**Tool result" not in clean.stdout
+    assert '"query":' not in clean.stdout
+    assert "the shared snapshot carried no result" not in clean.stdout
+
+    archive = runner.invoke(app, [*args, "-f", "json"])
+    flagged = runner.invoke(app, [*args, "-f", "json", "--hide-tools"])
+    assert flagged.exit_code == archive.exit_code == 2
+    assert '"type": "tool_use"' in archive.stdout
+    assert '"type": "tool_result"' in archive.stdout
+    assert flagged.stdout == archive.stdout
+
+
 def test_a_claude_url_without_a_file_is_told_how_to_supply_one() -> None:
     """Fetching is impossible, so the failure has to be actionable."""
     result = runner.invoke(app, ["export", CLAUDE_URL, "-f", "json"])

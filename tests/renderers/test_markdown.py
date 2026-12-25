@@ -606,3 +606,31 @@ def test_a_tool_result_renders_the_content_it_did_carry() -> None:
     )
 
     assert "nine results" in rendered
+
+
+def test_hide_tools_keeps_the_cited_answer_without_mutating_the_chat() -> None:
+    chat = conversation(
+        Message(role=MessageRole.ASSISTANT, content=[ToolResultBlock()]),
+        Message(
+            role=MessageRole.ASSISTANT,
+            content=[
+                TextBlock(text="Before."),
+                ToolUseBlock(name="search", input={"query": "east"}),
+                ToolResultBlock(content=[TextBlock(text="nine results")]),
+                TextBlock(text="After.[1]"),
+            ],
+            citations=[Citation(number=1, title="Map", url="https://example.test")],
+        ),
+    )
+    full = render_markdown(chat)
+    clean = render_markdown(chat, hide_tools=True)
+
+    assert "2 in snapshot, 1 rendered" in clean
+    assert "Omitted tool blocks: 3" in clean
+    assert clean.count("## Assistant") == 1
+    assert (
+        "Before.\n\nAfter.[1]\n\n**Sources**\n\n1. [Map](<https://example.test>)"
+        in clean
+    )
+    assert "nine results" in full and "nine results" not in clean
+    assert render_markdown(chat) == full

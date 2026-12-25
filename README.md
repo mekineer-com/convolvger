@@ -118,6 +118,7 @@ directory, named after its title:
 | `-o -` | Write to standard output |
 | `--include-hidden` | Keep messages the provider hides from viewers (Markdown) |
 | `--include-inactive` | Keep branches the conversation moved away from (Markdown) |
+| `--hide-tools` | Read the conversation without tool calls and results (Markdown only) |
 | `--from-file PATH` | Read a saved copy instead of fetching (see below) |
 | `--capture` | Wait for your browser to hand the conversation over |
 

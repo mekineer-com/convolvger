@@ -318,6 +318,10 @@ def export(
         bool,
         typer.Option("--include-inactive", help="Include deactivated branches."),
     ] = False,
+    hide_tools: Annotated[
+        bool,
+        typer.Option("--hide-tools", help="Omit tool calls and results from Markdown."),
+    ] = False,
     from_file: Annotated[
         Path | None,
         typer.Option(
@@ -346,6 +350,8 @@ def export(
 
     if output_format == "json" and (include_hidden or include_inactive):
         _warn("Note: include flags are ignored; JSON keeps every message.")
+    if output_format == "json" and hide_tools:
+        _warn("Note: --hide-tools is ignored; JSON keeps all tool calls and results.")
 
     try:
         if output_format == "json":
@@ -359,6 +365,7 @@ def export(
                 result.conversation,
                 include_hidden=include_hidden,
                 include_inactive=include_inactive,
+                hide_tools=hide_tools,
                 findings=result.findings,
                 fetched_at=raw.fetched_at,
             )
