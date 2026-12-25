@@ -235,7 +235,7 @@ def test_a_payload_that_is_not_a_thread_is_refused(content: str, reason: str) ->
         _parse.parse(RawSource(url=SHARE_URL, content=content))
 
 
-def test_the_provider_matches_shares_and_refuses_to_fetch() -> None:
+def test_the_provider_matches_shares_but_needs_a_helper(browser_helpers: Path) -> None:
     provider = PerplexityProvider()
     assert provider.matches(SHARE_URL)
     assert not provider.matches("https://claude.ai/share/x")

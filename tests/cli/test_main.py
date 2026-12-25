@@ -410,8 +410,9 @@ def test_hide_tools_only_filters_claude_markdown() -> None:
     assert flagged.stdout == archive.stdout
 
 
-def test_a_claude_url_without_a_file_is_told_how_to_supply_one() -> None:
-    """Fetching is impossible, so the failure has to be actionable."""
+def test_a_claude_url_without_a_helper_explains_manual_capture(
+    browser_helpers: Path,
+) -> None:
     result = runner.invoke(app, ["export", CLAUDE_URL, "-f", "json"])
 
     assert result.exit_code == 1

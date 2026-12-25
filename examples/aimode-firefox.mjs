@@ -4,15 +4,34 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-const url = process.argv[2];
-if (!/^https:\/\/(share\.google\/aimode\/[\w-]+\/?|www\.google\.com\/search\?smstk=[\w%-]+&smstidx=\d+&udm=50)$/.test(url)) {
-  console.error("Expected a Google AI Mode share URL.");
+const [, , url, api] = process.argv;
+const valid = api
+  ? /^https:\/\/(claude\.ai\/share|www\.perplexity\.ai\/(?:search|session))\/[\w.-]+$/.test(url)
+  : /^https:\/\/(share\.google\/aimode\/[\w-]+\/?|www\.google\.com\/search\?smstk=[\w%-]+&smstidx=\d+&udm=50)$/.test(url);
+if (!valid || (api && new URL(url).origin !== new URL(api).origin)) {
+  console.error("Expected a supported share URL and a matching source.");
   process.exit(1);
 }
 const capture = readFileSync(new URL("../src/convolvger/providers/aimode/capture.js", import.meta.url), "utf8");
 const script = `
   try {
-    await page.goto(${JSON.stringify(url)}, {timeout: 20000});
+    const url = ${JSON.stringify(url)};
+    const api = ${JSON.stringify(api)};
+    try {
+      await page.goto(url, {timeout: 20000});
+    } catch (error) {
+      // Perplexity may replace its own initial navigation.
+      if (!api || !/navigation_aborted|interrupted/i.test(String(error))) throw error;
+    }
+    if (api) {
+      await page.waitForFunction(origin => location.origin === origin, new URL(url).origin, {timeout: 5000});
+      return await page.evaluate(async endpoint => {
+        if (new URL(endpoint).origin !== location.origin) throw Error("Share changed sites.");
+        const response = await fetch(endpoint, {redirect: "error", signal: AbortSignal.timeout(15000)});
+        if (!response.ok) throw Error("Could not read the share: HTTP " + response.status);
+        return await response.text();
+      }, api);
+    }
     const read = ${capture};
     let previous;
     for (let i = 0; i < 35; i++) {

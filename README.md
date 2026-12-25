@@ -165,7 +165,28 @@ version can read.
 ## Capturing from your browser
 
 For Claude, Perplexity and Google AI Mode, use the browser on the same
-computer as Convolvger. No extension is needed.
+computer as Convolvger. You can automate this in Firefox or use a bookmarklet
+without installing an extension.
+
+### Automatic capture in Firefox
+
+With Firefox open and [Agent Browse](https://github.com/sankalpmukim/browse-for-firefox)
+installed, run this from the source checkout for the providers you want:
+
+```sh
+mkdir -p ~/.config/convolvger
+for provider in claude perplexity aimode; do
+  ln -s "$PWD/examples/aimode-firefox.mjs" ~/.config/convolvger/"$provider"
+done
+convolvger export https://claude.ai/share/ID --hide-tools
+```
+
+Each export opens a temporary background tab and closes it after capture.
+`--from-file` skips the helper. A custom helper receives the share URL and,
+for Claude and Perplexity, the same snapshot URL the bookmarklet uses.
+It writes the snapshot JSON (or rendered HTML for AI Mode) to standard output.
+
+### Bookmarklet
 
 One-time setup:
 
@@ -299,20 +320,6 @@ reads the questions and answers from the rendered page. Google redirects
 short links to Search. The archive keeps the shared thread's Google address
 without the question text or tracking parameters. The questions themselves
 are in the conversation.
-
-**Optional automation.** From a source checkout with Firefox and
-[Agent Browse](https://github.com/sankalpmukim/browse-for-firefox) installed,
-you can open shares in temporary background tabs:
-
-```sh
-mkdir -p ~/.config/convolvger
-ln -s "$PWD/examples/aimode-firefox.mjs" ~/.config/convolvger/aimode
-convolvger export https://share.google/aimode/ID
-```
-
-Other browser helpers can use that same path. The executable receives
-the share link as its only argument and writes the rendered conversation
-HTML to standard output. `--from-file` skips the helper.
 
 If you saved the `/async/folwr` response
 from the browser's Network panel, pass that HTML directly to `--from-file`.

@@ -1,4 +1,4 @@
-"""What a capture provider tells the bookmarklet about its share pages.
+"""What a capture provider tells the bookmarklet and helper about its share pages.
 
 A provider whose conversation cannot be fetched -- the data behind the
 page sits behind a bot wall -- is captured instead: the bookmarklet runs

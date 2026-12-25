@@ -27,17 +27,19 @@ def test_it_claims_claude_share_links_and_nothing_else() -> None:
     assert not provider.matches("https://claude.ai/chat/abc")
 
 
-def test_fetching_is_refused_rather_than_attempted() -> None:
+def test_fetching_without_a_helper_is_refused(browser_helpers: Path) -> None:
     with pytest.raises(FetchUnsupportedError):
         ClaudeProvider().fetch(SHARE_URL)
 
 
-def test_the_refusal_says_how_to_supply_the_snapshot_instead() -> None:
+def test_the_refusal_says_how_to_supply_the_snapshot_instead(
+    browser_helpers: Path,
+) -> None:
     with pytest.raises(FetchUnsupportedError, match=r"--capture.*--from-file"):
         ClaudeProvider().fetch(SHARE_URL)
 
 
-def test_the_refusal_is_reported_as_an_ordinary_failure() -> None:
+def test_the_refusal_is_reported_as_an_ordinary_failure(browser_helpers: Path) -> None:
     """The CLI catches ConvolvgerError, so no capability check is needed."""
     with pytest.raises(ConvolvgerError):
         ClaudeProvider().fetch(SHARE_URL)

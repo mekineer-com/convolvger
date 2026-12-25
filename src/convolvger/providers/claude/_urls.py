@@ -30,12 +30,8 @@ this endpoint, which is keyed only on the share id -- no organization,
 no session. Opened in a signed-out browser it returns the snapshot as
 JSON, which is how this tool reaches a conversation it cannot fetch.
 
-It is never fetched from here. A programmatic client is refused by the
-bot wall in front of it whatever headers it sends, and impersonating a
-browser to get past that is not something this tool does. A browser the
-user drives is refused by nothing, so the path exists to be handed to
-one. It is undocumented and may change without notice: if it stops
-returning a snapshot, the URL built here is wrong.
+The bookmarklet and the optional browser helper use the same URL.
+It is undocumented and may change without notice.
 """
 
 
