@@ -125,6 +125,10 @@ class Citation(BaseModel):
     ref: str | None = None
 
 
+CONVERSATION_RECIPIENTS = (None, "all", "assistant")
+"""Recipients inside the conversation, as opposed to an external tool."""
+
+
 class Message(BaseModel):
     """A single turn in a conversation.
 

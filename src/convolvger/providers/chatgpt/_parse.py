@@ -6,6 +6,7 @@ from typing import Any
 
 from convolvger.core.findings import Finding, collapse, finding
 from convolvger.core.models import (
+    CONVERSATION_RECIPIENTS,
     Citation,
     Conversation,
     Message,
@@ -20,16 +21,6 @@ from convolvger.providers.chatgpt._turbostream import decode_html, load_json
 
 PROVIDER = "chatgpt"
 PASSTHROUGH_KEYS = ("channel", "end_turn")
-
-SCAFFOLDING_RECIPIENTS = (None, "all", "assistant")
-"""Recipients that address a message inside the conversation.
-
-A recipient outside this set names a tool, so an empty message sent
-there is content the snapshot did not carry. An empty message
-addressed inside the conversation is expected instead: OpenAI does
-not share custom instructions with share-link viewers, so those
-nodes arrive empty in every such capture.
-"""
 
 
 def _timestamp(value: Any) -> datetime | None:
@@ -114,7 +105,9 @@ def _message(node: dict[str, Any], findings: list[Finding]) -> Message | None:
     content = to_blocks(raw.get("content"), findings, passthrough)
     if not content:
         content_type = (raw.get("content") or {}).get("content_type")
-        withheld = raw.get("recipient") not in SCAFFOLDING_RECIPIENTS
+        # Empty scaffolding is expected (e.g. private custom instructions),
+        # but an empty tool request means the snapshot withheld its payload.
+        withheld = raw.get("recipient") not in CONVERSATION_RECIPIENTS
         findings.append(
             finding(
                 "message_content_withheld" if withheld else "message_has_no_content",

@@ -32,6 +32,7 @@ from convolvger.core.citations import markdown_link
 from convolvger.core.findings import Finding, Level, collapse
 from convolvger.core.markdown import fenced_code
 from convolvger.core.models import (
+    CONVERSATION_RECIPIENTS,
     Citation,
     CodeBlock,
     ContentBlock,
@@ -271,14 +272,19 @@ def render_markdown(
             continue
         content = message.content
         if hide_tools:
-            content = [
-                block
-                for block in content
-                if not isinstance(block, (ToolUseBlock, ToolResultBlock))
-            ]
+            if message.role == MessageRole.TOOL or (
+                message.role == MessageRole.ASSISTANT
+                and message.recipient not in CONVERSATION_RECIPIENTS
+            ):
+                content = []
+            else:
+                content = [
+                    block
+                    for block in content
+                    if not isinstance(block, (ToolUseBlock, ToolResultBlock))
+                ]
             omitted_tools += len(message.content) - len(content)
             if not content and not message.citations:
-                omitted_empty += 1
                 continue
         selected.append(_render_message(message, content))
 

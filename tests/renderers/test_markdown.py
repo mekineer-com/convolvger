@@ -430,6 +430,28 @@ def test_author_is_shown_for_tool_messages() -> None:
     assert "## Tool (web.run)" in output
 
 
+def test_hide_tools_distinguishes_a_tool_invocation_from_an_example() -> None:
+    chat = conversation(
+        Message(
+            role=MessageRole.ASSISTANT,
+            recipient="web.run",
+            content=[CodeBlock(text="invoke()")],
+        ),
+        text(MessageRole.TOOL, "raw output", author="web.run"),
+        Message(
+            role=MessageRole.ASSISTANT,
+            recipient="all",
+            content=[CodeBlock(text="example()")],
+        ),
+    )
+    clean = render_markdown(chat, hide_tools=True)
+    assert "invoke()" not in clean and "raw output" not in clean
+    assert "example()" in clean
+    assert "3 in snapshot, 1 rendered" in clean
+    assert "Omitted tool blocks: 2" in clean
+    assert "no renderable content" not in clean
+
+
 def test_timestamp_is_rendered_when_present() -> None:
     output = render_markdown(
         conversation(
