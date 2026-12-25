@@ -46,7 +46,9 @@ const script = `
   }
 `;
 try {
-  execFileSync("browse-firefox", ["exec", "--session", randomUUID(), script], {stdio:"inherit"});
+  // Let the browser command exit before the Python helper's 60-second limit.
+  execFileSync("browse-firefox", ["exec", "--session", randomUUID(), "--timeout", "50000", script],
+    {stdio: "inherit", timeout: 55000});
 } catch (error) {
   if (error.code === "ENOENT") console.error("Install Agent Browse for Firefox first.");
   process.exit(1);
