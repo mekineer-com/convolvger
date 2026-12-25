@@ -450,6 +450,8 @@ def test_hide_tools_distinguishes_a_tool_invocation_from_an_example() -> None:
     assert "3 in snapshot, 1 rendered" in clean
     assert "Omitted tool blocks: 2" in clean
     assert "no renderable content" not in clean
+    assert clean.index("[Hidden tool: `web.run`]") < clean.index("example()")
+    assert clean.count("[Hidden tool: `web.run`]") == 1
 
 
 def test_timestamp_is_rendered_when_present() -> None:
@@ -651,8 +653,26 @@ def test_hide_tools_keeps_the_cited_answer_without_mutating_the_chat() -> None:
     assert "Omitted tool blocks: 3" in clean
     assert clean.count("## Assistant") == 1
     assert (
-        "Before.\n\nAfter.[1]\n\n**Sources**\n\n1. [Map](<https://example.test>)"
+        "Before.\n\n[Hidden tool: `search`]\n\nAfter.[1]\n\n**Sources**\n\n1. [Map](<https://example.test>)"
         in clean
     )
     assert "nine results" in full and "nine results" not in clean
     assert render_markdown(chat) == full
+
+
+def test_hidden_document_leaves_a_marker_where_the_answer_was() -> None:
+    chat = conversation(
+        Message(
+            role=MessageRole.ASSISTANT,
+            content=[
+                TextBlock(text="Here is your poem."),
+                ToolUseBlock(name="artifacts", input={"content": "A line of verse"}),
+                ToolResultBlock(name="artifacts"),
+                TextBlock(text="Enjoy."),
+            ],
+        )
+    )
+    clean = render_markdown(chat, hide_tools=True)
+    assert "Here is your poem.\n\n[Hidden tool: `artifacts`]\n\nEnjoy." in clean
+    assert "A line of verse" not in clean
+    assert "A line of verse" in render_markdown(chat)

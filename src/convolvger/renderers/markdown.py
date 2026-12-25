@@ -26,11 +26,12 @@ Nothing here is provider-specific.
 
 import json
 from datetime import datetime
+from itertools import groupby
 from typing import Any
 
 from convolvger.core.citations import markdown_link
 from convolvger.core.findings import Finding, Level, collapse
-from convolvger.core.markdown import fenced_code
+from convolvger.core.markdown import fenced_code, inline_code
 from convolvger.core.models import (
     CONVERSATION_RECIPIENTS,
     Citation,
@@ -148,6 +149,41 @@ def _heading(message: Message) -> str:
     return f"## {heading}{suffix}"
 
 
+def _reading_copy(message: Message) -> tuple[list[ContentBlock], int]:
+    """Replace consecutive tool blocks with one marker in their original position."""
+    tool_message = message.role == MessageRole.TOOL or (
+        message.role == MessageRole.ASSISTANT
+        and message.recipient not in CONVERSATION_RECIPIENTS
+    )
+    tool_name = (
+        message.author if message.role == MessageRole.TOOL else message.recipient
+    )
+
+    def hidden(block: ContentBlock) -> bool:
+        return tool_message or isinstance(block, (ToolUseBlock, ToolResultBlock))
+
+    content: list[ContentBlock] = []
+    omitted = 0
+    for hide, blocks in groupby(message.content, hidden):
+        if not hide:
+            content.extend(blocks)
+            continue
+        names: dict[str, None] = {}
+        for block in blocks:
+            omitted += 1
+            name = (
+                block.name
+                if isinstance(block, (ToolUseBlock, ToolResultBlock))
+                else tool_name
+            )
+            if name and name.strip():
+                names[inline_code(" ".join(name.split()))] = None
+        label = "tools" if len(names) > 1 else "tool"
+        detail = ": " + ", ".join(names) if names else ""
+        content.append(TextBlock(text=f"[Hidden {label}{detail}]"))
+    return content, omitted
+
+
 def _render_message(message: Message, content: list[ContentBlock]) -> str:
     parts = [_heading(message)]
     if message.timestamp:
@@ -256,6 +292,7 @@ def render_markdown(
     omitted_empty = 0
     omitted_roles = 0
     omitted_tools = 0
+    rendered = 0
 
     for message in conversation.messages:
         if not message.visible and not include_hidden:
@@ -272,26 +309,20 @@ def render_markdown(
             continue
         content = message.content
         if hide_tools:
-            if message.role == MessageRole.TOOL or (
-                message.role == MessageRole.ASSISTANT
-                and message.recipient not in CONVERSATION_RECIPIENTS
-            ):
-                content = []
-            else:
-                content = [
-                    block
-                    for block in content
-                    if not isinstance(block, (ToolUseBlock, ToolResultBlock))
-                ]
-            omitted_tools += len(message.content) - len(content)
-            if not content and not message.citations:
+            content, omitted = _reading_copy(message)
+            omitted_tools += omitted
+            if omitted == len(message.content) and not message.citations:
+                marker = _render_block(content[0])
+                if not selected or selected[-1] != marker:
+                    selected.append(marker)
                 continue
         selected.append(_render_message(message, content))
+        rendered += 1
 
     sections = [
         _provenance(
             conversation,
-            len(selected),
+            rendered,
             omitted_hidden,
             omitted_inactive,
             omitted_empty,

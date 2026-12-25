@@ -118,9 +118,12 @@ directory, named after its title:
 | `-o -` | Write to standard output |
 | `--include-hidden` | Keep messages the provider hides from viewers (Markdown) |
 | `--include-inactive` | Keep branches the conversation moved away from (Markdown) |
-| `--hide-tools` | Read the conversation without tool calls and results (Markdown only) |
+| `--hide-tools` | Replace tool calls and results with short markers (Markdown only) |
 | `--from-file PATH` | Read a saved copy instead of fetching (see below) |
 | `--capture` | Wait for your browser to hand the conversation over |
+
+If a marker such as `[Hidden tool: artifacts]` appears where you expected a
+document or code, export again without `--hide-tools` to read it.
 
 The file name keeps the letters, digits and accents of the title in any
 script, so a title in Arabic, Chinese or Hindi gives a name in Arabic, Chinese
