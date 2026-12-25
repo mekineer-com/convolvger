@@ -14,7 +14,7 @@ if (!valid || (api && new URL(url).origin !== new URL(api).origin)) {
 }
 const capture = readFileSync(new URL("../src/convolvger/providers/aimode/capture.js", import.meta.url), "utf8");
 const script = `
-  try {
+  async function captureShare() {
     const url = ${JSON.stringify(url)};
     const api = ${JSON.stringify(api)};
     try {
@@ -41,8 +41,19 @@ const script = `
       await sleep(500);
     }
     throw Error("No complete AI Mode thread. Check the share in Firefox.");
+  }
+  // Leave the tab time to close before Agent Browse terminates the script.
+  let timer;
+  try {
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Error("Share capture timed out.")), 45000);
+    });
+    return await Promise.race([captureShare(), deadline]);
   } finally {
-    await page.close();
+    clearTimeout(timer);
+    if (page.tabId != null) {
+      await page.close().catch(error => console.warn("Could not close the share tab:", String(error)));
+    }
   }
 `;
 try {
