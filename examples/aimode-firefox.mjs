@@ -2,7 +2,10 @@
 // Optional renderer for Firefox with Agent Browse. Use a new session per export.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const [, , url, api] = process.argv;
 const valid = api
@@ -29,7 +32,9 @@ const script = `
         if (new URL(endpoint).origin !== location.origin) throw Error("Share changed sites.");
         const response = await fetch(endpoint, {redirect: "error", signal: AbortSignal.timeout(15000)});
         if (!response.ok) throw Error("Could not read the share: HTTP " + response.status);
-        return await response.text();
+        const text = await response.text();
+        if (text.trimStart().startsWith("<")) throw Error("Expected a conversation, got a web page instead.");
+        return text;
       }, api);
     }
     const read = ${capture};
@@ -56,10 +61,16 @@ const script = `
     }
   }
 `;
+const profile = join(homedir(), ".local/share/convolvger/firefox");
+const args = ["exec", "--session", randomUUID(), "--timeout", "50000", script];
 try {
-  // Let the browser command exit before the Python helper's 60-second limit.
-  execFileSync("browse-firefox", ["exec", "--session", randomUUID(), "--timeout", "50000", script],
-    {stdio: "inherit", timeout: 55000});
+  const options = {stdio: "inherit", timeout: 55000};
+  if (process.platform === "linux" && existsSync(profile) && process.env.BROWSE_FIREFOX_NO_LAUNCH !== "1") {
+    const launcher = fileURLToPath(new URL("firefox-xvfb.sh", import.meta.url));
+    execFileSync("sh", [launcher, profile, ...args], options);
+  } else {
+    execFileSync("browse-firefox", args, options);
+  }
 } catch (error) {
   if (error.code === "ENOENT") console.error("Install Agent Browse for Firefox first.");
   process.exit(1);

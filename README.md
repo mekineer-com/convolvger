@@ -189,6 +189,26 @@ Each export opens a temporary background tab and closes it after capture.
 for Claude and Perplexity, the same snapshot URL the bookmarklet uses.
 It writes the snapshot JSON (or rendered HTML for AI Mode) to standard output.
 
+#### Invisible startup on Linux
+
+If Firefox is closed, Agent Browse normally opens a window. To keep that
+window off your desktop, install Xvfb (including `xvfb-run` and `xauth`) and
+`xdotool`. Open a separate profile once:
+
+```sh
+mkdir -p ~/.local/share/convolvger/firefox
+firefox --no-remote --profile ~/.local/share/convolvger/firefox
+```
+
+Install the Agent Browse extension in that window too. Quit with Ctrl+Q
+and uncheck “Ask before quitting” if prompted. The helper detects this
+profile automatically and closes it after each export.
+
+The separate profile has its own cookies and logins. If a site asks for
+verification, open the share in your regular Firefox and retry with it
+open. The helper uses your running Firefox first, as a background tab.
+Without Xvfb, Firefox opens normally.
+
 ### Bookmarklet
 
 One-time setup:
