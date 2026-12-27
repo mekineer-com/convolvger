@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -18,9 +19,11 @@ def test_firefox_routes_and_cleanup(tmp_path: Path) -> None:
         path.write_text(f"#!{interpreter}\n{body}\n")
         path.chmod(0o700)
 
+    command = ["/bin/sh", str(LAUNCHER), str(tmp_path), "exec"]
+
     def capture(**env: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["/bin/sh", str(LAUNCHER), str(tmp_path), "exec"],
+            command,
             cwd=tmp_path,
             env={"PATH": str(tmp_path), **env},
             capture_output=True,
@@ -37,6 +40,7 @@ if [ "$1" = status ]; then
     fi
 elif [ -S "$BROWSE_FIREFOX_SOCKET" ]; then
     echo "$BROWSE_FIREFOX_SOCKET"
+    if [ "$STALL" = yes ]; then exec sleep 30; fi
     exit 1
 else
     echo "${BROWSE_FIREFOX_NO_LAUNCH:-visible}"
@@ -45,7 +49,6 @@ fi
     )
     assert capture().stdout.strip() == "visible"
     for name in [
-        "sh",
         "grep",
         "flock",
         "timeout",
@@ -53,21 +56,23 @@ fi
         "seq",
         "sleep",
         "mktemp",
-        "unlink",
+        "rm",
         "rmdir",
     ]:
         exe = shutil.which(name)
         assert exe
         (tmp_path / name).symlink_to(exe)
-    tool("Xvfb", "exit 1")
-    tool("xauth", "exit 1")
-    tool("xvfb-run", 'shift; exec "$@"')
+    tool("Xvfb", "echo $$ > display-pid; echo 37 >&3; exec sleep 30")
+    tool("xauth", "read -r line")
+    tool("mcookie", "echo test")
     tool("xdotool", "exit 1")
     tool(
         "firefox",
         """
 import os, signal, socket
-signal.signal(signal.SIGTERM, signal.SIG_IGN)
+assert os.environ["DISPLAY"] == ":37"
+if "STALL" not in os.environ:
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
 with open("pid", "w") as f:
     print(os.getpid(), file=f)
 s = socket.socket(socket.AF_UNIX)
@@ -79,9 +84,30 @@ signal.pause()
 
     assert capture(OPEN="yes").stdout.strip() == "1"
     assert not (tmp_path / "pid").exists()
+
+    def assert_cleaned(socket_path: str) -> None:
+        assert not Path(socket_path.strip()).parent.exists()
+        for name in ("pid", "display-pid"):
+            with pytest.raises(ProcessLookupError):
+                os.kill(int((tmp_path / name).read_text()), 0)
+
+    for interrupt in (signal.SIGINT, signal.SIGHUP):
+        with subprocess.Popen(
+            command,
+            cwd=tmp_path,
+            env={"PATH": str(tmp_path), "STALL": "yes"},
+            start_new_session=True,
+            stdout=subprocess.PIPE,
+            text=True,
+        ) as process:
+            assert process.stdout
+            relay = process.stdout.readline()
+            assert relay
+            os.killpg(process.pid, interrupt)
+            assert process.wait(timeout=5) != 0
+            assert_cleaned(relay)
+
     failed = capture()
     assert failed.returncode == 1
     assert "regular Firefox" in failed.stderr
-    assert not Path(failed.stdout.strip()).parent.exists()
-    with pytest.raises(ProcessLookupError):
-        os.kill(int((tmp_path / "pid").read_text()), 0)
+    assert_cleaned(failed.stdout)

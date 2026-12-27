@@ -192,8 +192,8 @@ It writes the snapshot JSON (or rendered HTML for AI Mode) to standard output.
 #### Invisible startup on Linux
 
 If Firefox is closed, Agent Browse normally opens a window. To keep that
-window off your desktop, install Xvfb (including `xvfb-run` and `xauth`) and
-`xdotool`. Open a separate profile once:
+window off your desktop, install Xvfb, `xauth`, `mcookie` (from util-linux)
+and `xdotool`. Open a separate profile once:
 
 ```sh
 mkdir -p ~/.local/share/convolvger/firefox
