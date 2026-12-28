@@ -29,6 +29,7 @@ def test_registry_contains_chatgpt() -> None:
         "qwen",
         "perplexity",
         "aimode",
+        "elicit",
     ]
 
 

@@ -3,7 +3,7 @@
 Local-first archival for public AI conversations.
 
 Give Convolvger the share link of a conversation from ChatGPT, Claude, Gemini,
-Grok, DeepSeek, Kimi, Qwen, Perplexity or Google AI Mode. It reads the
+Grok, DeepSeek, Kimi, Qwen, Perplexity, Google AI Mode or Elicit. It reads the
 conversation the link publishes, checks what it could and could not extract,
 and writes it out as a Markdown document to read or a JSON archive. It runs
 on your machine and needs no account.
@@ -34,6 +34,7 @@ on your machine and needs no account.
 | Qwen | fetched | `https://chat.qwen.ai/s/ID` (also `chat.qwenlm.ai`) |
 | Perplexity | captured in your browser | `https://www.perplexity.ai/search/ID` or `https://www.perplexity.ai/session/ID` |
 | Google AI Mode (experimental) | captured in your browser | `https://share.google/aimode/ID` |
+| Elicit | captured in your browser | `https://elicit.com/agent/ID?share_ref=REF` |
 
 *Fetched* means Convolvger asks for the conversation itself, as the share page
 does, with no cookie or account. *Captured* means you open the share
@@ -167,7 +168,7 @@ version can read.
 
 ## Capturing from your browser
 
-For Claude, Perplexity and Google AI Mode, use the browser on the same
+For Claude, Perplexity, Google AI Mode and Elicit, use the browser on the same
 computer as Convolvger. You can automate this in Firefox or use a bookmarklet
 without installing an extension.
 
@@ -178,7 +179,7 @@ installed, run this from the source checkout for the providers you want:
 
 ```sh
 mkdir -p ~/.config/convolvger
-for provider in claude perplexity aimode; do
+for provider in claude perplexity aimode elicit; do
   ln -s "$PWD/examples/aimode-firefox.mjs" ~/.config/convolvger/"$provider"
 done
 convolvger export https://claude.ai/share/ID --hide-tools
@@ -228,7 +229,7 @@ Leave the command running. Open the share link, wait for the answers to
 appear and click the bookmark.
 If the browser asks for local network access, allow it to reach the waiting
 command on your computer. The bookmark sends the link and the conversation.
-`--capture` works with `inspect` too. If you saved the bookmark before AI Mode
+`--capture` works with `inspect` too. If you saved the bookmark before Elicit
 support was added, replace its address with the new one.
 
 Capturing Claude was verified in Chrome, Edge and Firefox, and capturing
@@ -337,6 +338,11 @@ splits it into, and its citations are read from the results Perplexity itself
 marks as cited. A thread longer than twenty turns arrives in pages and only
 the first page is captured; when more exist, the archive says so. An image
 inside an answer is kept in the JSON and reported as unmodelled.
+
+**Elicit.** Copy the public link from Share, including `?share_ref=...`.
+Convolvger reads each question, answer and Methods section from the page
+and opens the cited sources for each answer. It reports any shortfall in
+the number of papers it finds.
 
 **Google AI Mode (experimental).** The [bookmarklet](#capturing-from-your-browser)
 reads the questions and answers from the rendered page. Google redirects

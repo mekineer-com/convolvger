@@ -8,20 +8,26 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const [, , url, api] = process.argv;
+const uuid = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
+const elicitShare = new RegExp(String.raw`^https://elicit\.com/agent/(${uuid})/?\?share_ref=(${uuid})$`);
+const elicit = api === undefined && elicitShare.test(url);
 const valid = api
   ? /^https:\/\/(claude\.ai\/share|www\.perplexity\.ai\/(?:search|session))\/[\w.-]+$/.test(url)
-  : /^https:\/\/(share\.google\/aimode\/[\w-]+\/?|www\.google\.com\/search\?smstk=[\w%-]+&smstidx=\d+&udm=50)$/.test(url);
+  : elicit || /^https:\/\/(share\.google\/aimode\/[\w-]+\/?|www\.google\.com\/search\?smstk=[\w%-]+&smstidx=\d+&udm=50)$/.test(url);
 if (!valid || (api && new URL(url).origin !== new URL(api).origin)) {
   console.error("Expected a supported share URL and a matching source.");
   process.exit(1);
 }
-const capture = readFileSync(new URL("../src/convolvger/providers/aimode/capture.js", import.meta.url), "utf8");
+const provider = elicit ? "elicit" : "aimode";
+const capture = readFileSync(new URL(`../src/convolvger/providers/${provider}/capture.js`, import.meta.url), "utf8");
 const script = `
   async function captureShare() {
     const url = ${JSON.stringify(url)};
     const api = ${JSON.stringify(api)};
+    const elicit = ${elicit};
+    const pollUntil = Date.now() + 43000;
     try {
-      await page.goto(url, {timeout: 20000});
+      await page.goto(url, {timeout: elicit ? 40000 : 20000});
     } catch (error) {
       // Perplexity may replace its own initial navigation.
       if (!api || !/navigation_aborted|interrupted/i.test(String(error))) throw error;
@@ -38,14 +44,20 @@ const script = `
       }, api);
     }
     const read = ${capture};
+    const identity = value => ${elicitShare}.exec(value)?.slice(1).join(":").toLowerCase();
     let previous;
-    for (let i = 0; i < 35; i++) {
+    for (let i = 0; elicit ? Date.now() < pollUntil : i < 35; i++) {
       const snapshot = await page.evaluate(read);
+      if (elicit && snapshot?.content) {
+        if (identity(snapshot.url) !== identity(url)) throw Error("The page is not the requested Elicit share.");
+        // A second capture would reopen every citation panel.
+        return snapshot.content;
+      }
       if (snapshot?.content && snapshot.content === previous) return previous;
       previous = snapshot?.content;
       await sleep(500);
     }
-    throw Error("No complete AI Mode thread. Check the share in Firefox.");
+    throw Error("No complete ${elicit ? "Elicit" : "AI Mode"} thread. Check the share in Firefox.");
   }
   // Leave the tab time to close before Agent Browse terminates the script.
   let timer;

@@ -8,6 +8,7 @@ from convolvger.providers.aimode import AIModeProvider
 from convolvger.providers.chatgpt import ChatGPTProvider
 from convolvger.providers.claude import ClaudeProvider
 from convolvger.providers.deepseek import DeepSeekProvider
+from convolvger.providers.elicit import ElicitProvider
 from convolvger.providers.gemini import GeminiProvider
 from convolvger.providers.grok import GrokProvider
 from convolvger.providers.kimi import KimiProvider
@@ -28,4 +29,5 @@ def build_registry() -> ProviderRegistry:
     registry.register(QwenProvider())
     registry.register(PerplexityProvider())
     registry.register(AIModeProvider())
+    registry.register(ElicitProvider())
     return registry
