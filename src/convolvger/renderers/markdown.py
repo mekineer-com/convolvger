@@ -255,18 +255,6 @@ def _provenance(
             lines.append(f"- Extraction {level.value}s: {count}")
     if findings:
         lines.append("- Every finding is recorded in full in the JSON export.")
-    lines.extend(
-        [
-            "",
-            (
-                "> **Note on snapshots.** A provider's public share page can "
-                "change after it is published: content present when a "
-                "conversation was shared may be withheld or altered later. "
-                "This archive records what the snapshot contained when it "
-                "was retrieved, and nothing more."
-            ),
-        ]
-    )
     return "\n".join(lines)
 
 

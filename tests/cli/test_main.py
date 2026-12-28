@@ -143,13 +143,15 @@ def test_export_writes_to_stdout_with_dash(clean: None) -> None:
 
     assert result.exit_code == 0
     assert "# A Test Chat" in result.stdout
-    assert "Note on snapshots" in result.stdout
+    assert "Note on snapshots" not in result.stdout
 
 
 def test_export_exits_two_when_warnings_present(warned: None, tmp_path: Path) -> None:
     result = runner.invoke(app, ["export", URL, "-o", str(tmp_path / "out.md")])
 
     assert result.exit_code == 2
+    assert "something was skipped" in result.stderr
+    assert "Extraction warnings: 1" in (tmp_path / "out.md").read_text(encoding="utf-8")
 
 
 def test_unsupported_format_fails(clean: None) -> None:
