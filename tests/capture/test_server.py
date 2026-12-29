@@ -13,7 +13,6 @@ import pytest
 
 from convolvger.capture.server import DEFAULT_PORT, CaptureError, wait_for_snapshot
 from convolvger.core.source import RawSource
-from convolvger.providers.elicit import ElicitProvider
 
 PORT = DEFAULT_PORT + 1
 SHARE = "https://claude.ai/share/00000000-0000-0000-0000-000000000000"
@@ -81,24 +80,6 @@ def test_a_posted_snapshot_becomes_a_source() -> None:
     assert listener.source is not None
     assert listener.source.url == SHARE
     assert listener.source.content == '{"uuid":"x"}'
-
-
-def test_elicit_waits_for_a_public_share_and_preserves_the_json_string() -> None:
-    origin = "https://elicit.com"
-    agent = origin + "/agent/11111111-1111-4111-8111-111111111111"
-    share = agent + "?share_ref=22222222-2222-4222-8222-222222222222"
-    content = (
-        f'{{"url":"{share}","title":"Rain","turns":['
-        '{"question":"What falls?","answer":"Water drops.","methods":"",'
-        '"expected":0,"sources":[]}]}'
-    )
-    with Listener(accepts=ElicitProvider().matches) as listener:
-        assert _post({"url": agent, "content": content}, origin) == 400
-        assert _post({"url": share, "content": content}, origin) == 200
-
-    assert listener.source is not None
-    assert listener.source.url == share
-    assert listener.source.content == content
 
 
 def test_a_captured_snapshot_records_when_it_was_retrieved() -> None:

@@ -11,6 +11,10 @@ async () => {
     if (node.nodeType !== 1 || node.matches('svg,script,style,[hidden],[aria-hidden=true]')) return "";
     if (node.matches('[data-citation-button]')) return " (" + node.textContent.trim() + ")";
     if (node.matches("button")) return "";
+    if (node.matches(".katex")) {
+      const tex = node.querySelector('annotation[encoding="application/x-tex"]')?.textContent;
+      if (tex) return node.closest(".katex-display") ? "\n\n$$"+tex+"$$\n\n" : "$"+tex+"$";
+    }
     if (node.matches("pre,code")) {
       const text = node.textContent;
       const block = node.tagName === "PRE";
@@ -38,6 +42,8 @@ async () => {
     const text = Array.from(node.childNodes, markdown).join("");
     switch (node.tagName) {
       case "BR": return "\n";
+      case "HR": return "\n\n---\n\n";
+      case "DEL": case "S": return "~~"+text+"~~";
       case "P": return text+"\n\n";
       case "STRONG": case "B": return "**"+text+"**";
       case "EM": case "I": return "*"+text+"*";

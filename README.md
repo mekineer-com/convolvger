@@ -34,7 +34,7 @@ on your machine and needs no account.
 | Qwen | fetched | `https://chat.qwen.ai/s/ID` (also `chat.qwenlm.ai`) |
 | Perplexity | captured in your browser | `https://www.perplexity.ai/search/ID` or `https://www.perplexity.ai/session/ID` |
 | Google AI Mode (experimental) | captured in your browser | `https://share.google/aimode/ID` |
-| Elicit | captured in your browser | `https://elicit.com/agent/ID?share_ref=REF` |
+| Elicit | [Firefox helper](#automatic-capture-in-firefox) | `https://elicit.com/agent/ID?share_ref=REF` |
 
 *Fetched* means Convolvger asks for the conversation itself, as the share page
 does, with no cookie or account. *Captured* means you open the share
@@ -168,9 +168,9 @@ version can read.
 
 ## Capturing from your browser
 
-For Claude, Perplexity, Google AI Mode and Elicit, use the browser on the same
+For Claude, Perplexity and Google AI Mode, use the browser on the same
 computer as Convolvger. You can automate this in Firefox or use a bookmarklet
-without installing an extension.
+without installing an extension. Elicit requires the Firefox helper.
 
 ### Automatic capture in Firefox
 
@@ -229,7 +229,7 @@ Leave the command running. Open the share link, wait for the answers to
 appear and click the bookmark.
 If the browser asks for local network access, allow it to reach the waiting
 command on your computer. The bookmark sends the link and the conversation.
-`--capture` works with `inspect` too. If you saved the bookmark before Elicit
+`--capture` works with `inspect` too. If you saved the bookmark before AI Mode
 support was added, replace its address with the new one.
 
 Capturing Claude was verified in Chrome, Edge and Firefox, and capturing

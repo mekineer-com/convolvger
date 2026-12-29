@@ -51,7 +51,7 @@ class ElicitProvider:
         raw = helper.run(
             Path.home() / ".config/convolvger/elicit",
             url,
-            "Open the share and use 'convolvger export --capture' with the bookmarklet.",
+            "Elicit needs the Firefox helper. See 'Automatic capture in Firefox' in the README.",
         )
         return raw.model_copy(update={"content_type": "application/json"})
 

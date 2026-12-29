@@ -28,8 +28,9 @@ def test_elicit_requires_a_public_share_and_matching_capture(
     assert provider.name == "elicit"
     assert not provider.matches(URL.split("?")[0])
     assert not provider.matches(URL + "&other=1")
-    with pytest.raises(FetchUnsupportedError, match="--capture"):
+    with pytest.raises(FetchUnsupportedError, match="Firefox") as error:
         provider.fetch(URL)
+    assert "--capture" not in str(error.value)
     with pytest.raises(ParseError, match="does not match"):
         provider.parse(
             snapshot({"question": "Q", "answer": "A"}, url=URL.replace("aaaa", "bbbb"))
@@ -74,6 +75,11 @@ def test_rendered_share_without_a_download(tmp_path: Path) -> None:
     <div data-user-message><div class="whitespace-pre-wrap">How much?</div>10:05</div>
     <table><tr><td>Incomplete preview</td></tr></table>
     <div class="agent-markdown-prose"><p><strong>Rain</strong><button data-citation-button>River 2025</button></p>
+    <p>Use <del>old</del> <span class="katex"><math><semantics><msup><mi>x</mi><mn>2</mn></msup>
+    <annotation encoding="application/x-tex">x^2</annotation></semantics></math>
+    <span class="katex-html" aria-hidden="true">x2</span></span>.</p><hr>
+    <span class="katex-display"><span class="katex"><math><semantics><mi>y</mi>
+    <annotation encoding="application/x-tex">y</annotation></semantics></math></span></span>
     <table><tr><th>Site</th><th>Total</th></tr><tr><td>A|B</td><td>12</td></tr></table></div>
     <button><span>Methods</span><span>Gauge readings</span></button>
     <button onclick="panel.hidden=false">View 1 cited source</button>
@@ -110,6 +116,9 @@ def test_rendered_share_without_a_download(tmp_path: Path) -> None:
     assert data["title"] == "Rain"
     assert "How much?" in doc and "10:05" not in doc and "preview" not in doc
     assert "**Rain** (River 2025)" in doc
+    assert "Use ~~old~~ $x^2$." in doc
+    assert "\n---\n" in doc and "$$y$$" in doc
+    assert "x2" not in doc
     assert "| --- | --- |\n| A\\|B | 12 |" in doc
     assert "### Methods\n\nGauge readings" in doc
     assert "1. Local data · River · Climate · 2025" in doc
