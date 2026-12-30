@@ -27,10 +27,11 @@ def snapshot(provider: str, url: str, rule: CaptureRule) -> RawSource:
     # Use only the bookmarklet's origin and ID, not tracking parameters or fragments.
     api = rule.api.format(share_id=match[1])
     page = urlsplit(api)._replace(path=path, query="").geturl()
-    return run(Path.home() / ".config/convolvger" / provider, page, fallback, api)
+    return run(provider, page, fallback, api)
 
 
-def run(helper: Path, url: str, fallback: str, api: str | None = None) -> RawSource:
+def run(provider: str, url: str, fallback: str, api: str | None = None) -> RawSource:
+    helper = Path.home() / ".config/convolvger" / provider
     if not helper.is_file():
         raise FetchUnsupportedError(f"No {helper.name} helper configured. {fallback}")
     # Spool browser output to disk so the snapshot limit also bounds RAM.
@@ -45,7 +46,9 @@ def run(helper: Path, url: str, fallback: str, api: str | None = None) -> RawSou
             )
         except subprocess.TimeoutExpired as exc:
             raise ConvolvgerError(f"The browser timed out. {fallback}") from exc
-        except (OSError, subprocess.CalledProcessError) as exc:
+        except OSError as exc:
+            raise ConvolvgerError(f"Could not start {helper}: {exc.strerror}") from exc
+        except subprocess.CalledProcessError as exc:
             raise ConvolvgerError(f"Could not load the share. {fallback}") from exc
         output.seek(0)
         data = output.read(_http.MAX_BYTES + 1)
@@ -56,6 +59,6 @@ def run(helper: Path, url: str, fallback: str, api: str | None = None) -> RawSou
     return RawSource(
         url=url,
         content=decode_text(data),
-        content_type="application/json" if api else "text/html",
+        content_type="text/html" if provider == "aimode" else "application/json",
         fetched_at=datetime.now(UTC),
     )

@@ -135,10 +135,7 @@ def test_table_without_headers_keeps_first_row_as_data() -> None:
 
 
 @pytest.mark.parametrize("command", ["export", "inspect"])
-def test_url_alone_explains_how_to_import(
-    command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(aimode, "RENDERER", tmp_path / "not-installed")
+def test_url_alone_explains_how_to_import(command: str, browser_helpers: Path) -> None:
     result = CliRunner().invoke(app, [command, URL])
     assert result.exit_code == 1
     assert "browser" in result.stderr
@@ -149,10 +146,9 @@ def test_url_alone_explains_how_to_import(
 
 @pytest.mark.skipif(os.name != "posix", reason="uses a shell fixture")
 def test_local_renderer_gets_only_valid_urls_and_is_skipped_for_files(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, browser_helpers: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    renderer = tmp_path / "render"
-    monkeypatch.setattr(aimode, "RENDERER", renderer)
+    renderer = browser_helpers / "aimode"
     monkeypatch.chdir(tmp_path)
     renderer.write_text('#!/bin/sh\necho "$1" >> calls\ncat page.html\n')
     renderer.chmod(0o700)

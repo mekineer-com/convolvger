@@ -1,7 +1,6 @@
 """Public Elicit research conversations captured from the rendered share."""
 
 import re
-from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -48,12 +47,11 @@ class ElicitProvider:
     def fetch(self, url: str) -> RawSource:
         if not self.matches(url):
             raise ConvolvgerError("Expected a public Elicit agent share link.")
-        raw = helper.run(
-            Path.home() / ".config/convolvger/elicit",
+        return helper.run(
+            self.name,
             url,
-            "Elicit needs the Firefox helper. See 'Automatic capture in Firefox' in the README.",
+            "Open the share in Firefox and retry. For setup, see 'Automatic capture in Firefox' in the README.",
         )
-        return raw.model_copy(update={"content_type": "application/json"})
 
     def parse(self, source: RawSource) -> ParseResult:
         try:
