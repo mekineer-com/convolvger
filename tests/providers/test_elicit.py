@@ -6,6 +6,7 @@ from importlib.resources import files
 from pathlib import Path
 
 import pytest
+from markdown_it import MarkdownIt
 
 from convolvger.core.results import ParseError
 from convolvger.core.source import RawSource
@@ -82,7 +83,10 @@ def test_rendered_share_without_a_download(tmp_path: Path, short: bool) -> None:
     <span class="katex-display"><span class="katex"><math><semantics><mi>y</mi>
     <annotation encoding="application/x-tex">y</annotation></semantics></math></span></span>
     <table><tr><th>Site</th><th>Total</th></tr><tr><td>A|B</td><td>12</td></tr></table></div>
-    <div class="agent-markdown-prose"><h2>Later</h2><p><strong>A</strong>\n<em>B</em> <a href="https://a.test/">map</a></p><ul><li>gauge</li></ul><pre>x\n```\ny</pre></div>
+    <div class="agent-markdown-prose"><h2>Later</h2><p><strong>A</strong>\n<em>B</em> <a href="https://a.test/">map</a></p>
+    <ul><li>gauge<ul><li>depth</li></ul></li></ul>
+    <p>Steps</p>
+    <ol><li>run<pre>x\n```\ny</pre></li><li>finish</li></ol></div>
     <div class="agent-markdown-prose"><p>Use<strong> 10<sup>6</sup> </strong>and <code>`x`</code>
     <a href="https://a.test/a)b">paper [A]</a><img alt="Chart"></p></div>
     <button><span>Methods</span><span>Gauge readings</span></button>
@@ -141,7 +145,9 @@ def test_rendered_share_without_a_download(tmp_path: Path, short: bool) -> None:
     assert "| --- | --- |\n| A\\|B | 12 |" in doc
     assert "### Methods\n\nGauge readings" in doc
     assert "1. Local data · River · Climate · 2025\n2. Second paper" in doc
-    assert "## Later\n\n**A** *B* [map](<https://a.test/>)\n\n- gauge\n" in doc
+    assert "## Later\n\n**A** *B* [map](<https://a.test/>)" in doc
     assert "Use **10^6** and `` `x` ``" in doc
     assert r"[paper \[A\]](<https://a.test/a)b>)" in doc and "Chart" in doc
-    assert "````\nx\n```\ny\n````" in doc
+    rendered = MarkdownIt().render(doc)
+    assert "<li>gauge\n<ul>\n<li>depth</li>" in rendered
+    assert "<li>\n<p>run</p>\n<pre><code>x\n```\ny\n</code></pre>\n</li>" in rendered

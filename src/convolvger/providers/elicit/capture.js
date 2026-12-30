@@ -40,7 +40,7 @@ async (stop = Date.now()+42000) => {
         const prefix = node.tagName === "OL" ? (node.start + i) + ". " : "- ";
         return prefix + markdown(li).trim().replace(/\n/g, "\n" + " ".repeat(prefix.length));
       });
-      return (node.parentElement.tagName === "LI" ? "\n" : "") + items.join("\n") + "\n\n";
+      return "\n" + items.join("\n") + "\n\n";
     }
     const text = Array.from(node.childNodes, markdown).join("");
     const wrap = mark => {
