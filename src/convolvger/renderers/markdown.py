@@ -174,8 +174,10 @@ def _reading_copy(message: Message) -> tuple[list[ContentBlock], int]:
             name = (
                 block.name
                 if isinstance(block, (ToolUseBlock, ToolResultBlock))
-                else tool_name
+                else None
             )
+            if not name and tool_message:
+                name = tool_name
             if name and name.strip():
                 names[inline_code(" ".join(name.split()))] = None
         label = "tools" if len(names) > 1 else "tool"

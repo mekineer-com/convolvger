@@ -508,6 +508,28 @@ def test_channel_and_end_turn_go_to_provider_metadata() -> None:
     }
 
 
+def test_empty_request_to_a_tool_warns_of_withheld_content() -> None:
+    request = node(
+        author={"role": "assistant"},
+        recipient="web.run",
+        content={"content_type": "text", "parts": [""]},
+    )
+    result = parse(snapshot({"linear_conversation": [request]}))
+    assert "message_content_withheld" in {item.code for item in result.findings}
+
+
+def test_hidden_execution_output_uses_the_tool_author() -> None:
+    output = node(
+        author={"role": "tool", "name": "python"},
+        recipient="all",
+        content={"content_type": "execution_output", "text": "4"},
+    )
+    result = parse(snapshot({"linear_conversation": [output]}))
+    assert "[Hidden tool: `python`]" in render_markdown(
+        result.conversation, hide_tools=True
+    )
+
+
 def test_empty_content_is_recorded_not_silently_dropped() -> None:
     source = snapshot(
         {
