@@ -1,6 +1,7 @@
 """Capturing from the CLI: the third way a conversation gets in."""
 
 import json
+import socket
 import threading
 import time
 import urllib.error
@@ -9,12 +10,13 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from convolvger.capture.server import DEFAULT_PORT
 from convolvger.cli.main import app
 
 runner = CliRunner()
 
-PORT = DEFAULT_PORT + 2
+with socket.socket() as probe:
+    probe.bind(("127.0.0.1", 0))
+    PORT = probe.getsockname()[1]
 SHARE = "https://claude.ai/share/00000000-0000-0000-0000-000000000000"
 SNAPSHOT = Path(__file__).parent.parent / "fixtures" / "claude" / "share-minimal.json"
 

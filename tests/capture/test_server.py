@@ -11,10 +11,12 @@ from typing import Any
 
 import pytest
 
-from convolvger.capture.server import DEFAULT_PORT, CaptureError, wait_for_snapshot
+from convolvger.capture.server import CaptureError, wait_for_snapshot
 from convolvger.core.source import RawSource
 
-PORT = DEFAULT_PORT + 1
+with socket.socket() as probe:
+    probe.bind(("127.0.0.1", 0))
+    PORT = probe.getsockname()[1]
 SHARE = "https://claude.ai/share/00000000-0000-0000-0000-000000000000"
 
 
