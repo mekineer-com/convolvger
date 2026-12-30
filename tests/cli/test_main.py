@@ -392,6 +392,16 @@ def test_a_saved_claude_snapshot_is_archived_end_to_end(tmp_path: Path) -> None:
     assert "the shared snapshot carried no result" in written
 
 
+def test_claude_rejects_a_file_from_another_share() -> None:
+    wrong_url = CLAUDE_URL[:-1] + "1"
+    result = runner.invoke(
+        app, ["export", wrong_url, "--from-file", str(CLAUDE_SNAPSHOT), "-o", "-"]
+    )
+    assert result.exit_code == 1
+    assert not result.stdout
+    assert "does not match" in result.stderr
+
+
 def test_hide_tools_only_filters_claude_markdown() -> None:
     args = ["export", CLAUDE_URL, "--from-file", str(CLAUDE_SNAPSHOT), "-o", "-"]
     clean = runner.invoke(app, [*args, "--hide-tools"])

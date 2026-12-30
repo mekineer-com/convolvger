@@ -199,13 +199,17 @@ def test_declared_files_that_were_not_served_are_recorded() -> None:
     assert "2 declared" in recorded[0].message
 
 
-def test_files_that_were_served_are_not_recorded_as_withheld() -> None:
+@pytest.mark.parametrize("count", [1, 2])
+def test_one_file_served_against_the_declared_count(count: int) -> None:
     envelope = _envelope()
+    envelope["chat_messages"][0]["file_count"] = count
     envelope["chat_messages"][0]["files"] = [{"file_name": "a.pdf"}]
 
     result = _parse(envelope)
 
-    assert "attachment_withheld" not in {item.code for item in result.findings}
+    assert any(item.code == "attachment_withheld" for item in result.findings) == (
+        count > 1
+    )
 
 
 def test_an_emptied_tool_result_is_recorded() -> None:

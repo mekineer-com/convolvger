@@ -120,17 +120,16 @@ def _message(raw: dict[str, Any], findings: list[Finding]) -> Message:
         )
 
     declared = raw.get("file_count")
-    if (
-        isinstance(declared, int)
-        and not isinstance(declared, bool)
-        and declared > 0
-        and not raw.get("files")
-        and not raw.get("attachments")
-    ):
+    carried = sum(
+        len(items)
+        for items in (raw.get("files"), raw.get("attachments"))
+        if isinstance(items, list)
+    )
+    if type(declared) is int and declared > carried:
         findings.append(
             finding(
                 "attachment_withheld",
-                f"{declared} declared, none carried",
+                f"{declared} declared, {carried or 'none'} carried",
                 message_id,
             )
         )

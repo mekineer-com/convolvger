@@ -61,7 +61,7 @@ def claude(escape: bool, texts: list[str]) -> RawSource:
     ]
     body = {"uuid": "u", "snapshot_name": TITLE, "chat_messages": messages}
     return RawSource(
-        url="https://claude.ai/share/x", content=json.dumps(body, ensure_ascii=escape)
+        url="https://claude.ai/share/u", content=json.dumps(body, ensure_ascii=escape)
     )
 
 

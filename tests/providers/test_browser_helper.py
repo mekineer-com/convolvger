@@ -13,7 +13,11 @@ from convolvger.providers.perplexity._urls import THREAD_API
 @pytest.mark.parametrize(
     ("provider", "page", "api"),
     [
-        ("claude", "https://claude.ai/share/example", SNAPSHOT_API),
+        (
+            "claude",
+            "https://claude.ai/share/00000000-0000-0000-0000-000000000000",
+            SNAPSHOT_API,
+        ),
         ("perplexity", "https://www.perplexity.ai/search/example", THREAD_API),
         ("perplexity", "https://www.perplexity.ai/session/example", THREAD_API),
     ],
@@ -35,10 +39,11 @@ def test_browser_reads_the_same_snapshot_as_the_bookmarklet(
     source = adapter.fetch(page.replace("www.", "") + "/?s=c#top")
     assert source.content_type == "application/json"
     assert adapter.parse(source).conversation.provider == provider
+    identifier = page.rsplit("/", 1)[1]
     for bad in ("..", "%2Fother", "example/other", "a\\b"):
         with pytest.raises(ConvolvgerError):
-            adapter.fetch(page.replace("example", bad))
+            adapter.fetch(page.replace(identifier, bad))
     assert (browser_helpers / "calls").read_text().splitlines() == [
         page,
-        api.format(share_id="example"),
+        api.format(share_id=identifier),
     ]
