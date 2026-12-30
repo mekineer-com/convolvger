@@ -67,6 +67,10 @@ def test_a_marker_inside_a_code_block_is_content(code: str) -> None:
         "```[[2]]``` and [[1]].",
         "- Example\n\n      x = [[2]]\n\nOutside [[1]].",
         "    - > [[2]]\n\nOutside [[1]].",
+        "- >     x = [[2]]\n\nOutside [[1]].",
+        "- ```python\n  x = [[2]]\n\nOutside [[1]].",
+        "- item\n  > quoted\n    - nested claim [[1]]",
+        "> - > quoted\r\n\r\nTop [[1]].\r\n\r\n> > inner\r\n>\r\n>     x = [[2]]",
     ],
 )
 def test_citations_in_list_prose_and_after_code(text: str) -> None:

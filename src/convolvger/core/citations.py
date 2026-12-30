@@ -29,11 +29,12 @@ from bisect import bisect_right
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from markdown_it import MarkdownIt
+from markdown_it.token import Token
+
 from convolvger.core.models import Citation
 
-QUOTE = re.compile(r"(?: *> ?)*")
-ITEM = re.compile(r"(?:[-*+]|[0-9]{1,9}[.)]) +")
-FENCE = re.compile(r"(`{3,}+)[^`]*|(~{3,}+).*")
+MARKDOWN = MarkdownIt()
 INLINE = re.compile(r"(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\1(?!`)", re.S)
 """An inline code span, which as in CommonMark may wrap a line but never
 crosses a blank one. Without that limit, one stray backtick in prose pairs
@@ -60,69 +61,16 @@ def _within(position: int, intervals: list[tuple[int, int]], lows: list[int]) ->
     return index >= 0 and position < intervals[index][1]
 
 
-def _unquote(line: str) -> tuple[int, str]:
-    prefix = QUOTE.match(line)
-    assert prefix is not None
-    return prefix.group().count(">"), line[prefix.end() :]
-
-
 def _block_spans(text: str) -> list[tuple[int, int]]:
-    """Track quoted fences and measure indentation from the list item's text."""
-    spans: list[tuple[int, int]] = []
-    fence = ""
-    depth = offset = opening = 0
-    indents = [0]
-    parent_lists: dict[int, list[int]] = {}
-    can_indent = True
-    for raw in text.splitlines(keepends=True):
-        start = offset
-        offset += len(raw)
-        quotes, line = _unquote(raw.expandtabs(4).rstrip())
-        body = line.lstrip()
-        spaces = len(line) - len(body)
-        if fence and quotes >= depth:
-            if (
-                quotes == depth
-                and spaces < indents[-1] + 4
-                and body.startswith(fence)
-                and not body.strip(fence[0])
-            ):
-                spans.append((opening, offset))
-                fence = ""
-                can_indent = True
-            continue
-        if fence:
-            # Leaving a quote also closes an unterminated fence inside it.
-            spans.append((opening, start))
-            fence = ""
-        if quotes != depth:
-            indents = parent_lists.pop(quotes, [0]) if quotes < depth else [0]
-            depth = quotes
-            can_indent = True
-        if not line:
-            can_indent = True
-            continue
-        while spaces < indents[-1]:
-            indents.pop()
-        if can_indent and spaces >= indents[-1] + 4:
-            spans.append((start, offset))
-            continue
-        if item := ITEM.match(body):
-            indents.append(spaces + item.end())
-            nested, body = _unquote(body[item.end() :])
-            if nested:
-                # The list continues after its quoted text or code ends.
-                parent_lists[depth] = indents
-                depth += nested
-                indents = [0]
-                body = body.lstrip()
-        if match := FENCE.fullmatch(body):
-            fence = match[1] or match[2]
-            opening = start
-        can_indent = False
-    if fence:
-        spans.append((opening, offset))
-    return spans
+    """The fenced and indented code blocks, as a Markdown reader finds them."""
+    offsets = [0, *(m.end() for m in re.finditer(r"\r\n?|\n", text)), len(text)]
+    tokens: list[Token] = []
+    MARKDOWN.block.parse(re.sub(r"\r\n?", "\n", text), MARKDOWN, {}, tokens)
+    return [
+        (offsets[token.map[0]], offsets[token.map[1]])
+        for token in tokens
+        if token.type in ("fence", "code_block") and token.map
+    ]
 
 
 def code_spans(text: str) -> list[tuple[int, int]]:
