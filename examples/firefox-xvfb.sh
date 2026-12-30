@@ -8,23 +8,21 @@ connected() {
     timeout -k 1 2 browse-firefox status | grep -Eq '"connected":[[:space:]]*true'
 }
 
+command -v browse-firefox >/dev/null || { echo "Install Agent Browse for Firefox first." >&2; exit 1; }
 for tool in Xvfb xauth mcookie; do
     command -v "$tool" >/dev/null || exec browse-firefox "$@"
 done
 export BROWSE_FIREFOX_NO_LAUNCH=1
 if connected; then
-    exec browse-firefox "$@"
+    # A separate process group lets the script close its tab after Ctrl+C.
+    exec timeout -k 1 50 browse-firefox "$@"
 fi
+command -v firefox >/dev/null || { echo "Install Firefox first." >&2; exit 1; }
 
 # One writer per profile. Include queueing and startup in the capture budget.
 deadline=$(( $(date +%s) + 45 ))
 exec 9<"$profile"
-if ! flock -n 9; then
-    flock -w 12 9 || { echo "Another invisible Firefox capture is still running. Retry shortly." >&2; exit 1; }
-    if connected; then
-        exec timeout -k 1 "$(( deadline - $(date +%s) ))" browse-firefox "$@" 9<&-
-    fi
-fi
+flock -w 12 9 || { echo "Another invisible Firefox capture is still running. Retry shortly." >&2; exit 1; }
 
 close_browser() {
     timeout -k 1 1 xdotool search --all --onlyvisible --pid "$pid" --class firefox windowfocus key ctrl+q 2>/dev/null || :
@@ -50,8 +48,7 @@ cleanup() {
         kill "$xvfb" 2>/dev/null || :
         wait "$xvfb" 2>/dev/null || :
     fi
-    rm -f "$relay/relay.sock" "$relay/display" "$relay/auth"
-    rmdir "$relay"
+    rm -r "$relay"
 }
 
 # Own the display as well as Firefox: xvfb-run leaks it on terminal hangup.

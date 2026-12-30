@@ -1,4 +1,4 @@
-async () => {
+async (stop = Date.now()+42000) => {
   const url = location.href;
   const main = document.querySelector('main [data-testid="agent-page"]');
   const history = main?.querySelector('[data-chat-history-scroll-container]');
@@ -7,7 +7,7 @@ async () => {
   if (!history) return loading;
 
   function markdown(node) {
-    if (node.nodeType === 3) return /^\n+$/.test(node.data) ? "" : node.data;
+    if (node.nodeType === 3) return node.data.replace(/[ \t\r\n]+/g," ");
     if (node.nodeType !== 1 || node.matches('svg,script,style,[hidden],[aria-hidden=true]')) return "";
     if (node.matches('[data-citation-button]')) return " (" + node.textContent.trim() + ")";
     if (node.matches("button")) return "";
@@ -19,13 +19,16 @@ async () => {
       const text = node.textContent;
       const block = node.tagName === "PRE";
       const mark = "\x60".repeat(Math.max(block ? 3 : 1, ...Array.from(text.matchAll(/\x60+/g), m => m[0].length+1)));
-      return block ? "\n\n"+mark+"\n"+text.trimEnd()+"\n"+mark+"\n\n" : mark+text+mark;
+      if (block) return "\n\n"+mark+"\n"+text.trimEnd()+"\n"+mark+"\n\n";
+      const pad = /^\x60|\x60$/.test(text) ? " " : "";
+      return mark+pad+text+pad+mark;
     }
     if (node.matches("table")) {
       const rows = Array.from(node.rows, row => Array.from(row.cells, cell =>
         markdown(cell).trim().replace(/\|/g,"\\|").replace(/\n+/g,"<br>")));
       const width = Math.max(0, ...rows.map(row => row.length));
       if (!width) return "";
+      if (!node.rows[0].querySelector("th")) rows.unshift(Array(width).fill(""));
       rows.splice(1,0,Array(width).fill("---"));
       return "\n\n"+rows.map(row => {
         while (row.length < width) row.push("");
@@ -40,14 +43,21 @@ async () => {
       return (node.parentElement.tagName === "LI" ? "\n" : "") + items.join("\n") + "\n\n";
     }
     const text = Array.from(node.childNodes, markdown).join("");
+    const wrap = mark => {
+      const inner = text.trim();
+      return inner ? text.replace(inner, () => mark+inner+mark) : text;
+    };
     switch (node.tagName) {
       case "BR": return "\n";
       case "HR": return "\n\n---\n\n";
-      case "DEL": case "S": return "~~"+text+"~~";
+      case "DEL": case "S": return wrap("~~");
+      case "IMG": return node.alt || "";
+      case "SUP": return "^"+text;
+      case "SUB": return "_"+text;
       case "P": return text+"\n\n";
-      case "STRONG": case "B": return "**"+text+"**";
-      case "EM": case "I": return "*"+text+"*";
-      case "A": return /^https?:/.test(node.href) ? "["+text+"]("+node.href+")" : text;
+      case "STRONG": case "B": return wrap("**");
+      case "EM": case "I": return wrap("*");
+      case "A": return /^https?:/.test(node.href) ? "["+text.replace(/[\\[\]]/g,"\\$&")+"](<"+node.href+">)" : text;
       case "BLOCKQUOTE": return text.trim().replace(/^/gm,"> ")+"\n\n";
     }
     if (/^H[1-6]$/.test(node.tagName)) return "#".repeat(Number(node.tagName[1]))+" "+text+"\n\n";
@@ -85,10 +95,13 @@ async () => {
   const visible = selector => Array.from(main.querySelectorAll(selector)).filter(el => el.getClientRects().length);
   const close = () => visible('button[aria-label="Close artifact panel"]')[0];
   if (panels.length && close()) return {error:"Close the open Elicit panel and try again."};
+  // Firefox can stretch a 150 ms timer to a second in a background tab.
   for (const [reply,button] of panels) {
+    if (Date.now() >= stop) break;
     button.click();
     const papers = new Map();
-    for (let i=0; i<32 && papers.size<reply.expected; i++) {
+    const until = Math.min(stop, Date.now()+4800);
+    while (Date.now()<until && papers.size<reply.expected) {
       await wait(150);
       const cells = visible('[role="gridcell"][col-id="name"]');
       for (const cell of cells) {
@@ -105,7 +118,8 @@ async () => {
     }
     reply.sources = [...papers.keys()].sort((a,b)=>a-b).map(k=>papers.get(k));
     close()?.click();
-    for (let i=0; i<10 && close(); i++) await wait(100);
+    const closing = Math.min(stop, Date.now()+1000);
+    while (close() && Date.now()<closing) await wait(100);
     if (close()) break;
   }
   if (location.href !== url) return loading;

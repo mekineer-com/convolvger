@@ -5,6 +5,7 @@ import shutil
 import signal
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,7 @@ if [ "$1" = status ]; then
         echo '{"connected":true}'
     fi
 elif [ -S "$BROWSE_FIREFOX_SOCKET" ]; then
+    echo $$ > capture-pid
     echo "$BROWSE_FIREFOX_SOCKET"
     if [ "$STALL" = yes ]; then exec sleep 30; fi
     exit 1
@@ -57,7 +59,6 @@ fi
         "sleep",
         "mktemp",
         "rm",
-        "rmdir",
     ]:
         exe = shutil.which(name)
         assert exe
@@ -87,23 +88,29 @@ signal.pause()
 
     def assert_cleaned(socket_path: str) -> None:
         assert not Path(socket_path.strip()).parent.exists()
-        for name in ("pid", "display-pid"):
+        for name in ("pid", "display-pid", "capture-pid"):
             with pytest.raises(ProcessLookupError):
                 os.kill(int((tmp_path / name).read_text()), 0)
 
-    for interrupt in (signal.SIGINT, signal.SIGHUP):
+    # A terminal signals the whole group; the helper's own timeout only the launcher.
+    for send, interrupt in (
+        (os.killpg, signal.SIGINT),
+        (os.killpg, signal.SIGHUP),
+        (os.kill, signal.SIGTERM),
+    ):
         with subprocess.Popen(
             command,
             cwd=tmp_path,
             env={"PATH": str(tmp_path), "STALL": "yes"},
             start_new_session=True,
+            preexec_fn=partial(signal.signal, interrupt, signal.SIG_DFL),
             stdout=subprocess.PIPE,
             text=True,
         ) as process:
             assert process.stdout
             relay = process.stdout.readline()
             assert relay
-            os.killpg(process.pid, interrupt)
+            send(process.pid, interrupt)
             assert process.wait(timeout=5) != 0
             assert_cleaned(relay)
 

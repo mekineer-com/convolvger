@@ -19,13 +19,14 @@ if (!valid || (api && new URL(url).origin !== new URL(api).origin)) {
   process.exit(1);
 }
 const provider = elicit ? "elicit" : "aimode";
-const capture = readFileSync(new URL(`../src/convolvger/providers/${provider}/capture.js`, import.meta.url), "utf8");
+const capture = api ? "null" : readFileSync(new URL(`../src/convolvger/providers/${provider}/capture.js`, import.meta.url), "utf8");
 const script = `
   async function captureShare() {
     const url = ${JSON.stringify(url)};
     const api = ${JSON.stringify(api)};
     const elicit = ${elicit};
-    const pollUntil = Date.now() + 43000;
+    // Include time spent waiting for the invisible profile and starting Firefox.
+    const pollUntil = Math.min(Date.now() + 43000, ${Date.now() + 43000});
     try {
       await page.goto(url, {timeout: elicit ? 40000 : 20000});
     } catch (error) {
@@ -45,9 +46,10 @@ const script = `
     }
     const read = ${capture};
     const identity = value => ${elicitShare}.exec(value)?.slice(1).join(":").toLowerCase();
-    let previous;
+    let previous, lastError;
     for (let i = 0; elicit ? Date.now() < pollUntil : i < 35; i++) {
-      const snapshot = await page.evaluate(read);
+      const snapshot = await page.evaluate(read, pollUntil - 1000);
+      if (snapshot?.error) lastError = snapshot.error;
       if (elicit && snapshot?.content) {
         if (identity(snapshot.url) !== identity(url)) throw Error("The page is not the requested Elicit share.");
         // A second capture would reopen every citation panel.
@@ -57,7 +59,7 @@ const script = `
       previous = snapshot?.content;
       await sleep(500);
     }
-    throw Error("No complete ${elicit ? "Elicit" : "AI Mode"} thread. Check the share in Firefox.");
+    throw Error(lastError || "No complete ${elicit ? "Elicit" : "AI Mode"} thread. Check the share in Firefox.");
   }
   // Leave the tab time to close before Agent Browse terminates the script.
   let timer;
@@ -81,7 +83,8 @@ try {
     const launcher = fileURLToPath(new URL("firefox-xvfb.sh", import.meta.url));
     execFileSync("sh", [launcher, profile, ...args], options);
   } else {
-    execFileSync("browse-firefox", args, options);
+    // The page.close() above still has to run if the caller presses Ctrl+C.
+    execFileSync("browse-firefox", args, {...options, detached: true});
   }
 } catch (error) {
   if (error.code === "ENOENT") console.error("Install Agent Browse for Firefox first.");

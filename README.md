@@ -174,8 +174,9 @@ without installing an extension. Elicit requires the Firefox helper.
 
 ### Automatic capture in Firefox
 
-With Firefox open and [Agent Browse](https://github.com/sankalpmukim/browse-for-firefox)
-installed, run this from the source checkout for the providers you want:
+Install Node.js and [Agent Browse](https://github.com/sankalpmukim/browse-for-firefox).
+Open Firefox, then run this from the source checkout for the providers you want.
+Link the helper rather than copying it so it can find the capture scripts:
 
 ```sh
 mkdir -p ~/.config/convolvger
@@ -194,16 +195,21 @@ It writes the snapshot JSON (or rendered HTML for AI Mode) to standard output.
 
 If Firefox is closed, Agent Browse normally opens a window. To keep that
 window off your desktop, install Xvfb, `xauth`, `mcookie` (from util-linux)
-and `xdotool`. Open a separate profile once:
+and `xdotool`. Set up a separate profile so interrupted captures don't
+reopen old tabs or leave Firefox waiting for an answer to an invisible dialog:
 
 ```sh
 mkdir -p ~/.local/share/convolvger/firefox
+cat >> ~/.local/share/convolvger/firefox/user.js <<'EOF'
+user_pref("toolkit.startup.max_resumed_crashes", -1);
+user_pref("browser.warnOnQuitShortcut", false);
+user_pref("browser.sessionstore.resume_from_crash", false);
+EOF
 firefox --no-remote --profile ~/.local/share/convolvger/firefox
 ```
 
-Install the Agent Browse extension in that window too. Quit with Ctrl+Q
-and uncheck “Ask before quitting” if prompted. The helper detects this
-profile automatically and closes it after each export.
+Install the Agent Browse extension in that window too. Quit with Ctrl+Q.
+The helper detects this profile automatically and closes it after each export.
 
 The separate profile has its own cookies and logins. If a site asks for
 verification, open the share in your regular Firefox and retry with it
@@ -279,8 +285,9 @@ in full in the JSON.
   a block carries a title and a link, the document shows them; nothing is
   fetched to do so.
 
-**The JSON archive** is the record. Except for the AI Mode DOM import
-described below, it omits nothing the provider served:
+**The JSON archive** is the record. AI Mode and Elicit exports contain
+what Convolvger read from the rendered page. For other providers, the
+archive omits nothing the provider served:
 every message, including hidden ones and inactive branches, every search
 result, cited or not, and everything a provider sent that the model has no
 field for, kept under `provider_metadata`. Text that was changed for reading,
